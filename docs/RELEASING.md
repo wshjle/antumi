@@ -33,6 +33,7 @@ node -p 'require("./package.json").version'
 ```bash
 pnpm install
 pnpm dist:mac    # → packages/desktop/dist/Antumi-<版本>-macos-arm64.dmg（Apple 芯片）和 -macos-x64.dmg（Intel）
+pnpm --filter @antumi/desktop dist:mac:arm64  # 只打 Apple 芯片的 DMG
 pnpm dist:win    # → packages/desktop/dist/Antumi-<版本>-windows-x64.exe（macOS 上也能打，但包里没有 WSL 用的后端，见下）
 pnpm dist:linux  # → packages/desktop/dist/Antumi-<版本>-linux-x86_64.AppImage 和 -linux-amd64.deb（只能在 Linux 上打，要有 C++ 编译器和 python3）
 ```
@@ -136,8 +137,8 @@ git push origin vX.Y.Z
 标签一推送，[Release 工作流](../.github/workflows/release.yml)自动运行：
 
 1. 校验标签格式，五个 `package.json` 的版本必须等于标签去掉 `v`，`CHANGELOG.md` 里必须有非空的 `## X.Y.Z` 段落；然后跑类型检查和测试。
-2. 在 Linux 上打出给 WSL 用的后端包，再分别在 macOS、Windows 和 Linux 上执行 `dist:mac`、`dist:win` 和 `dist:linux`；Windows 那一个把后端包带进安装包。
-3. 创建 GitHub Release，标题 `Antumi vX.Y.Z`，说明取自 CHANGELOG 的这一段，附上 DMG、EXE、AppImage、deb 和它们的 `SHA256SUMS`（App 在 GitHub 接口限流、改读发布订阅时，靠它校验安装包）。
+2. 在 Linux 上构建 WSL 和 SSH 远程后端，再打包 Apple 芯片 Mac 和 Windows x64 客户端。
+3. 创建 GitHub Release，标题 `Antumi vX.Y.Z`，说明取自 CHANGELOG 的这一段，附上 DMG、EXE 和它们的 `SHA256SUMS`（App 在 GitHub 接口限流、改读发布订阅时，靠它校验安装包）。
 
 查看进度：`gh run list --workflow=Release --limit 3`，`gh run watch <id>`。
 

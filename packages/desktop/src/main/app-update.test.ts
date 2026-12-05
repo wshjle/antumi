@@ -9,7 +9,7 @@ import { AppUpdater, InstallBlocked, installerFor, newestRelease, type Release, 
 const release = (tag: string, change: Partial<Release> = {}): Release => ({
   tag_name: tag,
   body: `notes for ${tag}`,
-  html_url: `https://github.com/flyhero/antumi/releases/tag/${tag}`,
+  html_url: `https://github.com/wshjle/antumi/releases/tag/${tag}`,
   draft: false,
   prerelease: tag.includes('-'),
   assets: [
@@ -90,7 +90,7 @@ describe('AppUpdater', () => {
       downloads: join(dir, 'downloads'),
       fetch: async (url) => {
         if (url.startsWith('https://api.example.com/')) return change.apiStatus ? new Response('', { status: change.apiStatus }) : Response.json(releases)
-        if (url === 'https://site.example.com/flyhero/antumi/releases.atom') return change.feed === undefined ? new Response('', { status: 404 }) : new Response(change.feed)
+        if (url === 'https://site.example.com/wshjle/antumi/releases.atom') return change.feed === undefined ? new Response('', { status: 404 }) : new Response(change.feed)
         if (url.endsWith('/SHA256SUMS')) return change.sums === undefined ? new Response('', { status: 404 }) : new Response(change.sums)
         downloads++
         await change.onDownload?.()
@@ -176,7 +176,7 @@ describe('AppUpdater', () => {
     expect(instance.current()).toMatchObject({ skipped: '0.19.5', prerelease: true, latest: { version: '0.19.6-beta.1' } })
   })
 
-  const feed = (...tags: string[]) => `<feed><link rel="alternate" href="https://github.com/flyhero/antumi/releases"/>${tags.map((tag) => `<entry><link rel="alternate" type="text/html" href="https://github.com/flyhero/antumi/releases/tag/${tag}"/></entry>`).join('')}</feed>`
+  const feed = (...tags: string[]) => `<feed><link rel="alternate" href="https://github.com/wshjle/antumi/releases"/>${tags.map((tag) => `<entry><link rel="alternate" type="text/html" href="https://github.com/wshjle/antumi/releases/tag/${tag}"/></entry>`).join('')}</feed>`
 
   it('reads the feed when the API refuses, and installs what the release checksums vouch for', async () => {
     const bytes = new Uint8Array([1, 2, 3, 4])
@@ -187,7 +187,7 @@ describe('AppUpdater', () => {
       status: 'ready',
       canInstall: true,
       error: null,
-      latest: { version: '0.19.5', page: 'https://site.example.com/flyhero/antumi/releases/tag/v0.19.5', download: 'https://site.example.com/flyhero/antumi/releases/download/v0.19.5/Antumi-0.19.5-arm64.dmg' }
+      latest: { version: '0.19.5', page: 'https://site.example.com/wshjle/antumi/releases/tag/v0.19.5', download: 'https://site.example.com/wshjle/antumi/releases/download/v0.19.5/Antumi-0.19.5-arm64.dmg' }
     })
     await instance.install()
     expect(installed).toHaveLength(1)

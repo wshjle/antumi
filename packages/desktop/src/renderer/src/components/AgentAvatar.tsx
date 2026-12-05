@@ -1,6 +1,6 @@
 import { createAvatar } from '@dicebear/core'
 import * as bottts from '@dicebear/bottts'
-import type { AgentKind } from '@antumi/protocol'
+import type { AgentAvatarChoice, AgentKind } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { AgentIcon } from './icons'
 
@@ -11,18 +11,27 @@ const drawn = new Map<string, string>()
 
 // A saved agent's face: DiceBear's bottts robot seeded by the profile's id, so a rename keeps it and
 // nothing is stored for it.
-export function avatarUri(id: string): string {
-  let uri = drawn.get(id)
+export function avatarUri(seed: string): string {
+  let uri = drawn.get(seed)
   if (!uri) {
-    uri = createAvatar(bottts, { seed: id, radius: 20, scale: 90, backgroundColor: TINTS, backgroundType: ['solid'] }).toDataUri()
-    drawn.set(id, uri)
+    uri = createAvatar(bottts, { seed, radius: 20, scale: 90, backgroundColor: TINTS, backgroundType: ['solid'] }).toDataUri()
+    if (drawn.size >= 256) {
+      const first = drawn.keys().next()
+      if (!first.done) drawn.delete(first.value)
+    }
+    drawn.set(seed, uri)
   }
   return uri
 }
 
+export function agentAvatarSource(id: string, avatar?: AgentAvatarChoice): string {
+  return avatar?.kind === 'upload' ? avatar.src : avatarUri(avatar?.seed ?? id)
+}
+
 // An <img>, so one face's SVG ids never meet another's in the page.
 export function AgentAvatar({ id }: { id: string }) {
-  return <img className="agent-avatar" src={avatarUri(id)} alt="" draggable={false} />
+  const avatar = useCore((state) => state.agentProfileAvatars[id]?.avatar)
+  return <img className="agent-avatar" src={agentAvatarSource(id, avatar)} alt="" draggable={false} />
 }
 
 // The face of an agent the user saved; a direct call runs as a stand-in profile with a fresh id

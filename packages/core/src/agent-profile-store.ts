@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { AgentCall, AgentProfile, AgentProfileFields } from '@antumi/protocol'
+import { AgentAvatarChoice, AgentCall, AgentProfile, AgentProfileAvatar, AgentProfileFields } from '@antumi/protocol'
 import { Rejection } from './rejection'
 
 export class AgentProfileStore {
@@ -32,6 +32,16 @@ export class AgentProfileStore {
     const profile = { ...this.get(id), archivedAt: archived ? this.now() : null, updatedAt: this.now() }
     this.db.prepare('UPDATE agent_profiles SET data = ? WHERE id = ?').run(JSON.stringify(profile), id)
     return profile
+  }
+  listAvatars(): AgentProfileAvatar[] {
+    return this.db.prepare('SELECT id, data FROM agent_profile_avatars').all().map((row) =>
+      AgentProfileAvatar.parse({ id: row.id, avatar: JSON.parse(String(row.data)) }))
+  }
+  setAvatar({ id, avatar }: AgentProfileAvatar): AgentProfileAvatar {
+    this.get(id)
+    this.db.prepare('INSERT INTO agent_profile_avatars(id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data')
+      .run(id, JSON.stringify(AgentAvatarChoice.parse(avatar)))
+    return { id, avatar }
   }
   calls(parentId?: string): AgentCall[] {
     const rows = parentId ? this.db.prepare('SELECT data FROM agent_calls WHERE parent_id = ? ORDER BY rowid').all(parentId)

@@ -582,7 +582,9 @@ export const MIGRATIONS = [
    CREATE UNIQUE INDEX discussion_opening_post ON discussion_posts(discussion_id) WHERE initial = 1;`,
   `ALTER TABLE conversations ADD COLUMN project_group_path TEXT;`,
   // A read-only member no mode fences (Conversation.readOnlyByInstruction).
-  `ALTER TABLE conversations ADD COLUMN read_only_by_instruction INTEGER NOT NULL DEFAULT 0;`
+  `ALTER TABLE conversations ADD COLUMN read_only_by_instruction INTEGER NOT NULL DEFAULT 0;`,
+  `CREATE TABLE agent_profile_avatars (id TEXT PRIMARY KEY REFERENCES agent_profiles(id) ON DELETE CASCADE, data TEXT NOT NULL);`,
+  `CREATE TABLE squad_avatars (id TEXT PRIMARY KEY REFERENCES squads(id) ON DELETE CASCADE, data TEXT NOT NULL);`
 ]
 
 

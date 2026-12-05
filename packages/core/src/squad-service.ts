@@ -1,4 +1,4 @@
-import type { AgentProfile, WorkFailureNotice, WorkFailureReason } from '@antumi/protocol'
+import type { AgentProfile, SquadAvatarSetting, WorkFailureNotice, WorkFailureReason } from '@antumi/protocol'
 import { randomUUID } from 'node:crypto'
 import { agentDescriptor, agentSupportsReadOnly, checkSquadStart, type ChatPermissionMode, SquadFields, squadModes, squadReadOnlyIssues, squadWorkOpen, squadWorkActive, type AgentKind, type ChatItem, type Conversation, type Squad, type SquadPlanRef, type SquadReadOnlyIssue, type SquadRun, type SquadWork, type Task, type TaskLaunchOptions, type UnattendedMode } from '@antumi/protocol'
 import { readerMode } from './agent-profile-service'
@@ -7,8 +7,9 @@ import type { TaskService } from './task-service'
 import { Rejection } from './rejection'
 import { squadLeaderPrompt, squadMemberPrompt, squadPlanBrief } from './squad-prompt'
 import { SquadStore } from './squad-store'
+import { requireAvatarImage } from './avatar-image'
 
-type Events = { squad: (squad: Squad) => void; run: (run: SquadRun) => void; workFailed?: (notice: WorkFailureNotice) => void }
+type Events = { squad: (squad: Squad) => void; run: (run: SquadRun) => void; avatar?: (entry: SquadAvatarSetting) => void; workFailed?: (notice: WorkFailureNotice) => void }
 type Chats = Pick<ConversationService, 'get' | 'create' | 'continue' | 'send' | 'stop' | 'interrupt' | 'delete' | 'chatPage' | 'messages' | 'planForTransfer' | 'validateStartOptions' | 'capacityAvailable' | 'steerUnsettled' | 'followSquadMode' | 'sentRef' | 'unattendedStartMode'>
 const failure = (error: unknown) => error instanceof Rejection ? error.reason : error instanceof Error ? error.message : String(error)
 const refOf = (work: SquadWork) => `squad:${work.id}`
@@ -57,6 +58,13 @@ export class SquadService {
   private memberAllowed(member: Squad['members'][number]): void { for (const policy of this.runPolicies) policy.memberAllowed(member) }
   async close(): Promise<void> { this.closed = true; await Promise.allSettled([...this.chains.values()]); this.store.close() }
   list(): Squad[] { return this.store.list() }
+  listAvatars(): SquadAvatarSetting[] { return this.store.listAvatars() }
+  setAvatar(entry: SquadAvatarSetting): SquadAvatarSetting {
+    if (entry.avatar) requireAvatarImage(entry.avatar)
+    const saved = this.store.setAvatar(entry)
+    this.events.avatar?.(saved)
+    return saved
+  }
   private assertReadOnlySupported(squad: Pick<Squad, 'members' | 'leaderId'>): void {
     const issue = squadReadOnlyIssues(squad)[0]
     if (issue) throw new Rejection('squad-read-only-unsupported', squadReadOnlyReason(issue))

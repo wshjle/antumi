@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { Squad, SquadFields, SquadRun, type SquadWork } from '@antumi/protocol'
+import { Squad, SquadAvatarSetting, SquadFields, SquadRun, type SquadWork } from '@antumi/protocol'
 import { Rejection } from './rejection'
 
 export class SquadStore {
@@ -27,6 +27,17 @@ export class SquadStore {
   }
   archive(id: string, archived: boolean): Squad {
     return this.save({ ...this.get(id), archivedAt: archived ? this.now() : null, updatedAt: this.now() })
+  }
+  listAvatars(): SquadAvatarSetting[] {
+    return this.db.prepare('SELECT id, data FROM squad_avatars').all().map((row) =>
+      SquadAvatarSetting.parse({ id: row.id, avatar: JSON.parse(String(row.data)) }))
+  }
+  setAvatar(entry: SquadAvatarSetting): SquadAvatarSetting {
+    const { id, avatar } = SquadAvatarSetting.parse(entry)
+    this.get(id)
+    if (avatar === null) this.db.prepare('DELETE FROM squad_avatars WHERE id = ?').run(id)
+    else this.db.prepare('INSERT INTO squad_avatars(id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').run(id, JSON.stringify(avatar))
+    return { id, avatar }
   }
   private save(squad: Squad): Squad {
     this.db.prepare('INSERT INTO squads (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').run(squad.id, JSON.stringify(squad))

@@ -11,6 +11,8 @@ import { Rejection } from './rejection'
 import { gitTopLevel } from './workspace'
 import type { WorktreeSetup } from './worktree-setup'
 import { worktreeRoots, type WorktreeRootsInput } from './worktree-roots'
+import type { AgentProfileAvatar } from '@antumi/protocol'
+import { requireAvatarImage } from './avatar-image'
 
 type Chats = Pick<ConversationService, 'get' | 'listAll' | 'create' | 'continue' | 'resumeDelegation' | 'send' | 'stop' | 'interrupt' | 'chatPage' | 'messages' | 'capacityAvailable' | 'validateStartOptions' | 'turnOver' | 'agentIdle' | 'allowsBypass' | 'steerUnsettled' | 'steer'>
 // The message each go of a call is sent as: a call taken up again is sent anew, and its turn is the
@@ -79,7 +81,7 @@ export class AgentProfileService {
   // Cancelling the call calls the setup off through its controller.
   private readonly settingUp = new Map<string, AbortController>()
   constructor(private readonly store: AgentProfileStore, private readonly chats: Chats,
-    private readonly events: { profile: (profile: AgentProfile) => void; call: (call: AgentCall) => void },
+    private readonly events: { profile: (profile: AgentProfile) => void; call: (call: AgentCall) => void; avatar?: (entry: AgentProfileAvatar) => void },
     private readonly stopTerminals: (id: string) => Promise<void> = async () => {},
     private readonly scopeAllowed: (conversation: Conversation) => boolean = () => true,
     private readonly sources: DelegationSources = NO_SOURCES) {}
@@ -91,6 +93,13 @@ export class AgentProfileService {
   setWorkspaces(workspaces: DelegationWorkspaces): void { this.workspaces = workspaces }
   setGitLock(lock: GitLock): void { this.gitLock = lock }
   list(): AgentProfile[] { return this.store.list() }
+  listAvatars(): AgentProfileAvatar[] { return this.store.listAvatars() }
+  setAvatar(entry: AgentProfileAvatar): AgentProfileAvatar {
+    if (entry.avatar.kind === 'upload') requireAvatarImage(entry.avatar)
+    const saved = this.store.setAvatar(entry)
+    this.events.avatar?.(saved)
+    return saved
+  }
   // The profile as saved, archived or not; null for an id nothing was saved under: what a direct
   // call runs as has an id too, made up for that call.
   saved(id: string): AgentProfile | null { return this.store.find(id) }

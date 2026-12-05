@@ -5,7 +5,8 @@ import { useInstalledAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
 import { useRecommendation } from './AgentQuota'
 import { ChatPicker, type PickerOption, type PickerSize } from './ChatPicker'
-import { AgentIcon, SquadIcon } from './icons'
+import { AgentIcon } from './icons'
+import { SquadAvatar } from './SquadAvatar'
 
 // Who can carry a task out, as a picker lists them: later, one agent, or a squad (value squad:<id>),
 // an archived squad only when it is the one picked.
@@ -19,7 +20,7 @@ export function executorOptions(agents: readonly AgentKind[], squads: Readonly<R
       value: `squad:${each.id}`,
       label: each.name,
       description: t('TaskExecutorPicker.developmentSquadMembers', { value1: each.members.length - 1, value2: each.archivedAt !== null ? t('TaskExecutorPicker.archived') : '' }),
-      icon: <SquadIcon />
+      icon: <SquadAvatar id={each.id} />
     }))
   ]
 }

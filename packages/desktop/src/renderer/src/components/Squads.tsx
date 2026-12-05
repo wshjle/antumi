@@ -10,6 +10,8 @@ import { defaultAddedMember, defaultSquadMembers, resolveSquadRoster, saveSquad,
 import { timeAgo } from '../conversation-state'
 import { AgentIcon, ChevronRightIcon, CopyIcon, PencilIcon, PlusIcon, SquadIcon } from './icons'
 import { AgentsPageHeader } from './AgentsPageHeader'
+import { AvatarEditButton, SquadAvatarDialog } from './AvatarDialog'
+import { SquadAvatar } from './SquadAvatar'
 import { usePreferences } from '../preferences'
 import { ProviderPicker } from './ProviderPicker'
 import { useProviderCatalog } from '../agent-models'
@@ -102,7 +104,7 @@ function SquadCard({ squad, now }: { squad: Squad; now: number }) {
     <li>
       <button type="button" className="squad-card" data-archived={squad.archivedAt !== null || undefined} onClick={() => selectSquad(squad.id)}>
         <span className="squad-card-top">
-          <span className="squad-card-icon" aria-hidden="true"><SquadIcon /></span>
+          <span className="squad-card-icon" aria-hidden="true"><SquadAvatar id={squad.id} /></span>
           <span className="squad-card-name">{squad.name}</span>
           {squad.archivedAt !== null && <span className="squad-tag">{t('ConversationList.archived')}</span>}
           {unsupported && <span className="squad-tag" data-kind="error">{t('Squads.readOnlyUnsupportedTag')}</span>}
@@ -377,17 +379,22 @@ function SquadEditor({ squad, seed, onDone }: { squad: Squad | null; seed?: Squa
 
 function SquadPage({ squad, onCopy }: { squad: Squad; onCopy: () => void }) {
   const [editing, setEditing] = useState(false)
+  const [editingAvatar, setEditingAvatar] = useState(false)
+  const canEditAvatar = useCore((state) => state.rpc?.features.includes('squad-avatar') ?? false)
+  const avatar = <SquadAvatar id={squad.id} />
   return (
     <>
       <PageHeader title={editing ? t('Squads.edit_1926', { value1: squad.name }) : squad.name} description={editing ? null : squad.description || null} back
+        avatar={editing && canEditAvatar ? <AvatarEditButton label={t('Squads.editAvatar')} onClick={() => setEditingAvatar(true)}>{avatar}</AvatarEditButton> : <span className="squad-card-icon">{avatar}</span>}
         actions={editing ? null : <OverviewActions squad={squad} onCopy={onCopy} onEdit={() => setEditing(true)} />} />
       {editing ? <SquadEditor squad={squad} onDone={() => setEditing(false)} /> : <SquadOverview squad={squad} />}
+      {editingAvatar && <SquadAvatarDialog id={squad.id} onClose={() => setEditingAvatar(false)} />}
     </>
   )
 }
 
-function PageHeader({ title, description, back, actions = null }: { title: string; description: string | null; back: boolean; actions?: ReactNode }) {
-  return <AgentsPageHeader title={title} description={description} back={back ? { label: t('Squads.backToSquadList'), onClick: () => selectSquad(null) } : undefined} actions={actions} />
+function PageHeader({ title, description, back, avatar, actions = null }: { title: string; description: string | null; back: boolean; avatar?: ReactNode; actions?: ReactNode }) {
+  return <AgentsPageHeader title={title} description={description} back={back ? { label: t('Squads.backToSquadList'), onClick: () => selectSquad(null) } : undefined} avatar={avatar} actions={actions} />
 }
 
 export function SquadsView() {

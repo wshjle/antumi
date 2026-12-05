@@ -100,6 +100,7 @@ export function pullRequestBlockerText(eligibility: Pick<PullRequestEligibility,
 }
 
 const REASON_TEXT: Record<string, string> = localized(() => ({
+  'avatar-image-invalid': t('AgentAvatar.invalidImage'),
   'dsh-cli-missing': t('Readiness.missing'),
   'dsh-standalone-cli-required': t('environmentText.standaloneCliRequired'),
   'dsh-version-probe-failed': t('Readiness.probe-failed'),

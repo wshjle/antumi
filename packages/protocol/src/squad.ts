@@ -4,6 +4,7 @@ import { AgentProfile } from './agent-profile'
 import { AgentKind } from './agent'
 import { agentDescriptor } from './agents'
 import { ChatPermissionMode, UnattendedMode } from './chat'
+import { UploadedAvatar } from './avatar'
 
 export const SQUAD_TOOL_NAMES = { roster: 'antumi_squad_roster', dispatch: 'antumi_squad_dispatch', finish: 'antumi_squad_finish' } as const
 
@@ -42,6 +43,9 @@ export const Squad = SquadFields.safeExtend({
   updatedAt: z.number()
 })
 export type Squad = z.infer<typeof Squad>
+
+export const SquadAvatarSetting = z.object({ id: z.string().uuid(), avatar: UploadedAvatar.nullable() })
+export type SquadAvatarSetting = z.infer<typeof SquadAvatarSetting>
 
 export function agentSupportsReadOnly(agent: AgentKind): boolean {
   return agentDescriptor(agent).capabilities.readOnly !== false

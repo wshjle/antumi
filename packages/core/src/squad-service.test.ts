@@ -106,6 +106,21 @@ describe('squad execution', () => {
     chats.setSquadAutomation(squads)
   }
 
+  it('persists an uploaded team avatar separately and can restore the default', async () => {
+    expect(squads.listAvatars()).toEqual([])
+    const src = 'data:image/webp;base64,UklGRiIAAABXRUJQVlA4TBUAAAAvn8AnAAcQ/Y/+BwAU6f9/iuh/6gcA'
+    const saved = squads.setAvatar({ id: squad.id, avatar: { kind: 'upload', src } })
+    expect(store.get(squad.id)).toEqual(squad)
+    expect(() => squads.setAvatar({ id: squad.id, avatar: { kind: 'upload', src: 'data:image/webp;base64,AAAA' } }))
+      .toThrow(expect.objectContaining({ reason: 'avatar-image-invalid' }))
+    squads.update(squad.id, { ...squad, name: 'New name' })
+    await restartSquads()
+    expect(squads.listAvatars()).toEqual([saved])
+    expect(squads.setAvatar({ id: squad.id, avatar: null })).toEqual({ id: squad.id, avatar: null })
+    await restartSquads()
+    expect(squads.listAvatars()).toEqual([])
+  })
+
   function withProjectSetup(hold = false, sameWorkspace = false) {
     const repo = path.join(root, 'setup-project')
     const init = (dir: string) => {

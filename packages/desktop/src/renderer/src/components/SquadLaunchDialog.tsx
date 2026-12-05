@@ -10,7 +10,8 @@ import { usePreferences } from '../preferences'
 import { useAgentBackend } from './ChatOptionsBar'
 import { useEditsInPlace } from './TaskLaunch'
 import { ChatPicker } from './ChatPicker'
-import { CloseIcon, SquadIcon } from './icons'
+import { CloseIcon } from './icons'
+import { SquadAvatar } from './SquadAvatar'
 
 export type SquadLaunchRequest = {
   taskId: string
@@ -89,7 +90,7 @@ export function SquadLaunchDialog({ task, onSingle }: { task: Task; onSingle(): 
       <fieldset className="task-launch-fields" disabled={starting}>
         <div className="task-launch-field"><span>{t('NewTaskDialog.developmentSquad')}</span>
           <ChatPicker label={t('NewTaskDialog.developmentSquad')} value={squadId} placeholder={t('SquadLaunchDialog.chooseSquad')} size="field" placement="below" onChange={(value) => { setSquadId(value); setPicked(null) }}
-            options={available.map((each) => ({ value: each.id, label: each.name, description: each.description || t('SquadLaunchDialog.members', { value1: each.members.length - 1 }), icon: <SquadIcon /> }))} />
+            options={available.map((each) => ({ value: each.id, label: each.name, description: each.description || t('SquadLaunchDialog.members', { value1: each.members.length - 1 }), icon: <SquadAvatar id={each.id} /> }))} />
         </div>
         <div className="task-launch-field"><span>{t('SquadLaunchDialog.developmentPermissions')}</span>
           <ChatPicker label={t('SquadLaunchDialog.developmentPermissions')} value={mode} placeholder={t('ChatPlan.askEachTime')} size="field" placement="below"

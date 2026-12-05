@@ -1,4 +1,4 @@
-import type { AgentProfile, AutoInvestigationRun, WorkbuddyPlugin, WorkFailureNotice } from '@antumi/protocol'
+import type { AgentProfile, AgentProfileAvatar, AutoInvestigationRun, SquadAvatarSetting, WorkbuddyPlugin, WorkFailureNotice } from '@antumi/protocol'
 import type { SearchCategory } from './search-palette'
 import { mergeCliStatuses } from './agent-cli-state'
 import { getLocale, t } from './i18n'
@@ -128,6 +128,7 @@ export type CoreState = {
   conversationDraftCarry: DraftCarry | null
   // Group chats as core keeps them; empty on a core without them.
   agentProfiles: Record<string, AgentProfile>
+  agentProfileAvatars: Record<string, AgentProfileAvatar>
   // What each saved agent remembers, as core last listed it: asked for by whatever shows it (see
   // watchAgentMemories), so an agent nothing has shown yet has no entry here.
   agentMemories: Record<string, AgentMemoryList>
@@ -137,6 +138,7 @@ export type CoreState = {
   agentProfilesTab: 'profiles' | 'squads'
   draftProfileId: string | null
   squads: Record<string, Squad>
+  squadAvatars: Record<string, SquadAvatarSetting>
   squadRuns: Record<string, SquadRun>
   selectedSquadId: string | null
   squadDraft: boolean
@@ -293,11 +295,13 @@ export const useCore = create<CoreState>()(() => ({
   conversationDraftIssue: null,
   conversationDraftFrom: null,
   agentProfiles: {},
+  agentProfileAvatars: {},
   agentMemories: {},
   agentMemoryProblems: {},
   agentProfilesTab: 'profiles',
   draftProfileId: null,
   squads: {},
+  squadAvatars: {},
   squadRuns: {},
   selectedSquadId: null,
   squadDraft: false,
@@ -1897,10 +1901,16 @@ export function startCoreConnection(scope: 'app' | 'requests' | 'pet' = 'app'): 
         let changedRoutines: Routine[] | null = null
         const runChanges = new Map<string, SquadRun | null>()
         const squadChanges = new Map<string, Squad | null>()
+        const squadAvatarChanges = new Map<string, SquadAvatarSetting>()
         const profileChanges = new Map<string, AgentProfile | null>()
+        const avatarChanges = new Map<string, AgentProfileAvatar>()
         if (withPetContext) rpc.on('agentProfiles.changed', ({ profile }) => {
           if (!initialized) profileChanges.set(profile.id, profile)
           useCore.setState((state) => ({ agentProfiles: { ...state.agentProfiles, [profile.id]: profile } }))
+        })
+        if (full) rpc.on('agentProfiles.avatarChanged', (entry) => {
+          if (!initialized) avatarChanges.set(entry.id, entry)
+          useCore.setState((state) => ({ agentProfileAvatars: { ...state.agentProfileAvatars, [entry.id]: entry } }))
         })
         // Only that it changed: listed again where something has shown that agent's memory.
         if (full) rpc.on('agentMemories.changed', ({ profileId }) => {
@@ -1912,6 +1922,10 @@ export function startCoreConnection(scope: 'app' | 'requests' | 'pet' = 'app'): 
         if (full) rpc.on('squads.changed', ({ squad }) => {
           if (!initialized) squadChanges.set(squad.id, squad)
           useCore.setState((state) => ({ squads: { ...state.squads, [squad.id]: squad } }))
+        })
+        if (full) rpc.on('squads.avatarChanged', (entry) => {
+          if (!initialized) squadAvatarChanges.set(entry.id, entry)
+          useCore.setState((state) => ({ squadAvatars: { ...state.squadAvatars, [entry.id]: entry } }))
         })
         if (withPetContext) rpc.on('squads.runChanged', ({ run }) => {
           if (!initialized) runChanges.set(run.id, run)
@@ -2061,7 +2075,9 @@ export function startCoreConnection(scope: 'app' | 'requests' | 'pet' = 'app'): 
         const routines = full && rpc.features.includes('routines') ? await rpc.call('routines.list', {}).catch(() => []) : []
         const activeSquadRuns = withPetContext && rpc.features.includes('squads') ? await rpc.call('squads.activeRuns', {}) : []
         const agentProfiles = withPetContext && rpc.features.includes('agent-profiles') ? await rpc.call('agentProfiles.list', {}) : []
+        const agentProfileAvatars = full && rpc.features.includes('agent-profile-avatar') ? await rpc.call('agentProfiles.listAvatars', {}) : []
         const squads = full && rpc.features.includes('squads') ? await rpc.call('squads.list', {}) : []
+        const squadAvatars = full && rpc.features.includes('squad-avatar') ? await rpc.call('squads.listAvatars', {}) : []
         const discussions = full && rpc.features.includes('discussions') ? await rpc.call('discussions.list', {}).catch(() => []) : []
         if (full && rpc.features.includes('chat-commands')) void rpc.call('chatCommands.list', {}).then((chatCommands) => useCore.setState({ chatCommands })).catch(() => {})
         if (full && rpc.features.includes('skills-library')) void rpc.call('skills.list', {}).then((skillRepos) => useCore.setState({ skillRepos })).catch(() => {})
@@ -2078,7 +2094,9 @@ export function startCoreConnection(scope: 'app' | 'requests' | 'pet' = 'app'): 
           schedules: changedSchedules ?? schedules,
           routines: changedRoutines ?? routines,
           agentProfiles: replaySummaryChanges(agentProfiles, profileChanges),
+          agentProfileAvatars: replaySummaryChanges(agentProfileAvatars, avatarChanges),
           squads: replaySummaryChanges(squads, squadChanges),
+          squadAvatars: replaySummaryChanges(squadAvatars, squadAvatarChanges),
           squadRuns: replaySummaryChanges(activeSquadRuns, runChanges),
           discussions: replaySummaryChanges(discussions, discussionChanges),
           attentionSummaryMode: attentionSummaryMode(rpc),
@@ -2102,6 +2120,8 @@ export function startCoreConnection(scope: 'app' | 'requests' | 'pet' = 'app'): 
         initialized = true
         taskChanges.clear()
         conversationChanges.clear()
+        avatarChanges.clear()
+        squadAvatarChanges.clear()
         await rpc.closed
       } catch {
         // Fall through to retry; the badge already shows we're not connected.

@@ -3,6 +3,7 @@ import { AgentKind } from './agent'
 import { SkillRef } from './skills'
 import { ModelProviderId } from './model-provider'
 import { UsageWindow } from './usage'
+import { UploadedAvatar } from './avatar'
 
 // The modes a developing profile may be set to work in when delegated to, least to most left to it.
 export const DELEGATION_MODES = ['ask', 'acceptEdits', 'auto', 'bypass'] as const
@@ -41,6 +42,14 @@ export const AgentProfile = AgentProfileFields.extend({
   id: z.string().uuid(), archivedAt: z.number().nullable(), createdAt: z.number(), updatedAt: z.number()
 })
 export type AgentProfile = z.infer<typeof AgentProfile>
+
+export const AgentAvatarChoice = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('robot'), seed: z.string().uuid() }),
+  UploadedAvatar
+])
+export type AgentAvatarChoice = z.infer<typeof AgentAvatarChoice>
+export const AgentProfileAvatar = z.object({ id: z.string().uuid(), avatar: AgentAvatarChoice })
+export type AgentProfileAvatar = z.infer<typeof AgentProfileAvatar>
 
 // How much an agent has left as a delegation to it would find it: its account's tightest window as
 // quotaVerdict reads it, or `provider` where it runs on a model provider, which has no such quota.

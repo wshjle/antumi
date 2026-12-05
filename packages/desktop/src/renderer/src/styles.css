@@ -10967,7 +10967,8 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .agent-status-mark > .agent-mark { width: 14px; height: 14px; }
 .agent-status-mark > .agent-avatar { width: 16px; height: 16px; }
 /* A saved agent's face (AgentAvatar); each place it stands in sets its size. */
-.agent-avatar { display: block; flex-shrink: 0; }
+.agent-avatar, .squad-avatar { display: block; flex-shrink: 0; object-fit: cover; border-radius: 20%; }
+.squad-avatar { width: 1em; height: 1em; }
 .agent-status-ring { position: absolute; inset: -4px; border: 2px solid; border-radius: 50%; pointer-events: none; }
 .agent-status-mark[data-glyph='running'] .agent-status-ring { border-color: color-mix(in srgb, var(--status-running) 30%, transparent); border-top-color: var(--status-running); border-right-color: var(--status-running); animation: spin 1s linear infinite; }
 .agent-status-mark[data-glyph='unseen'] .agent-status-ring { border-color: var(--accent); border-style: dotted; }
@@ -11241,7 +11242,8 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .squad-card-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .squad-card-icon { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: var(--radius); background: var(--accent-bg); color: var(--accent); }
 .squad-card-icon svg { width: 18px; height: 18px; }
-.squad-card-icon > .agent-avatar { width: 100%; height: 100%; }
+.squad-card-icon > :is(.agent-avatar, .squad-avatar) { width: 100%; height: 100%; }
+.squads-page .agents-page-header:has(> .avatar-edit-button) { align-items: center; }
 .squad-card-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .squad-card-description { min-height: 3.2em; font-size: 12px; line-height: 1.6; color: var(--text-muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .squad-card-description[data-empty] { color: var(--text-3); }

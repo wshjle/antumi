@@ -1,0 +1,43 @@
+.avatar-edit-button { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; flex-shrink: 0; border: 0; border-radius: var(--radius-lg); background: var(--fill); color: var(--text); cursor: pointer; }
+.avatar-edit-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.avatar-edit-button > svg { width: 24px; height: 24px; }
+.avatar-edit-button > img { width: 100%; height: 100%; }
+.avatar-edit-pencil { position: absolute; display: grid; place-items: center; right: -4px; bottom: -4px; width: 20px; height: 20px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-muted); }
+.avatar-edit-pencil svg { width: 12px; height: 12px; }
+.avatar-edit-button:hover .avatar-edit-pencil { color: var(--text); background: var(--bg); }
+.avatar-dialog { width: min(520px, calc(100vw - 32px)); overflow: auto; }
+.avatar-dialog .modal-body { gap: 16px; padding: 24px; }
+.avatar-preview { display: grid; place-items: center; min-height: 144px; padding: 16px; background: var(--fill); border-radius: var(--radius-lg); }
+.avatar-preview > img, .avatar-preview > .squad-card-icon { width: 96px; height: 96px; }
+.avatar-preview > .squad-card-icon { border-radius: var(--radius-lg); }
+.avatar-preview > .squad-card-icon > svg { width: 48px; height: 48px; }
+.avatar-preview > canvas { display: block; width: 192px; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: 20%; background: var(--surface); outline: 1px solid var(--border-2); cursor: grab; touch-action: none; }
+.avatar-preview > canvas:active { cursor: grabbing; }
+.avatar-preview > canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.avatar-crop-controls { display: grid; gap: 8px; }
+.avatar-crop-controls label { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.avatar-crop-controls input { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+.avatar-crop-controls p { margin: 0; font-size: 12px; }
+.avatar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.avatar-actions .button { flex: 1 0 auto; justify-content: center; gap: 8px; }
+.avatar-actions svg { width: 16px; height: 16px; }
+.avatar-gallery { padding: 0; margin: 0; min-width: 0; border: 0; }
+.avatar-gallery legend { padding: 0; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
+.avatar-gallery-list { position: relative; max-height: min(240px, 36vh); padding: 4px; overflow-y: auto; scrollbar-gutter: stable; }
+.avatar-gallery-group { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; }
+.avatar-gallery-list:not([data-themes]) > .avatar-gallery-group + .avatar-gallery-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.avatar-gallery-list[data-themes] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.avatar-gallery-list[data-themes] .avatar-gallery-group { grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; }
+.avatar-gallery-group-title { grid-column: 1 / -1; color: var(--text-muted); font-size: 12px; }
+.avatar-gallery-choice { display: grid; position: relative; padding: 2px; border: 1px solid var(--border-2); border-radius: var(--radius); cursor: pointer; }
+.avatar-gallery-choice img { width: 100%; aspect-ratio: 1; border-radius: var(--radius-sm); }
+.avatar-gallery-choice:hover { background: var(--fill-2); }
+.avatar-gallery-choice:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.avatar-gallery-choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+.avatar-gallery-check { position: absolute; display: grid; place-items: center; right: 4px; bottom: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); color: var(--accent-text); }
+.avatar-gallery-check svg { width: 10px; height: 10px; }
+.avatar-gallery:disabled { opacity: 0.65; }
+.avatar-dialog .modal-footer { justify-content: flex-end; border-top: 1px solid var(--border); margin: 0; padding-top: 16px; }
+@media (max-width: 460px) {
+  .avatar-gallery-group { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}

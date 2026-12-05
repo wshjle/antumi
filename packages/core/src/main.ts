@@ -709,12 +709,14 @@ function notifyWorkFailure(notice: WorkFailureNotice): void {
 
 const squads = new SquadService(new SquadStore(paths.database), service, conversations, {
   squad: (squad) => server?.broadcast('squads.changed', { squad }),
+  avatar: (entry) => server?.broadcast('squads.avatarChanged', entry),
   run: (run) => { server?.broadcast('squads.runChanged', { run }); squadCalls?.tick() },
   workFailed: notifyWorkFailure
 }, (id) => terminals.stopForConversation(id))
 conversations.setSquadAutomation(squads)
 const profiles = new AgentProfileService(new AgentProfileStore(paths.database), conversations, {
   profile: (profile) => server?.broadcast('agentProfiles.changed', { profile }),
+  avatar: (entry) => server?.broadcast('agentProfiles.avatarChanged', entry),
   call: (call) => {
     server?.broadcast('agentCalls.changed', { call })
     conversations.refreshDelegation(call.parentId)

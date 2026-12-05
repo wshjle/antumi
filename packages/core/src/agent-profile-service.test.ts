@@ -82,6 +82,28 @@ describe('reusable agent roles and delegated work', () => {
     await delivery.close(); await profiles.close(); projects.close(); conversations.close(); tasks.close()
     rmSync(root, { recursive: true, force: true })
   })
+  it('keeps avatar changes separate from role edits and reloads the last saved choice', () => {
+    expect(profiles.listAvatars()).toEqual([])
+    const robot = profiles.setAvatar({ id: reviewer.id, avatar: { kind: 'robot', seed: '55555555-5555-4555-8555-555555555555' } })
+    expect(profiles.saved(reviewer.id)).toEqual(reviewer)
+    profiles.save({ ...reviewer, name: 'Renamed reviewer' }, reviewer.id)
+    expect(profiles.listAvatars()).toEqual([robot])
+
+    const src = 'data:image/webp;base64,UklGRiIAAABXRUJQVlA4TBUAAAAvn8AnAAcQ/Y/+BwAU6f9/iuh/6gcA'
+    const upload = profiles.setAvatar({ id: reviewer.id, avatar: { kind: 'upload', src } })
+    profiles.archive(reviewer.id, true)
+    const reopened = new AgentProfileStore(path.join(root, 'antumi.db'))
+    try { expect(reopened.listAvatars()).toEqual([upload]) } finally { reopened.close() }
+  })
+
+  it('rejects an unreadable or non-square upload without replacing the avatar', () => {
+    const robot = profiles.setAvatar({ id: reviewer.id, avatar: { kind: 'robot', seed: '55555555-5555-4555-8555-555555555555' } })
+    for (const data of ['AAAA', 'UklGRiIAAABXRUJQVlA4TBYAAAAvT8AnAAcQ/Y/+hwFICP//KxH9T30A']) {
+      expect(() => profiles.setAvatar({ id: reviewer.id, avatar: { kind: 'upload', src: `data:image/webp;base64,${data}` } }))
+        .toThrow(expect.objectContaining({ reason: 'avatar-image-invalid' }))
+    }
+    expect(profiles.listAvatars()).toEqual([robot])
+  })
   it('sets an agent that answers from chat platforms apart from the user\'s own work', () => {
     const helper = profiles.save({ name: 'Slack helper', agent: 'claude', capability: 'develop', audience: 'channels', skills: [{ repo: 'r', skill: 's' }], mcpServers: ['mine'], callableProfiles: [reviewer.id] })
     // Entry points do not destroy the configuration used when local use is enabled.

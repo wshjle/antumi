@@ -11,6 +11,7 @@ import { usePreferences } from '../preferences'
 import { useAgentProfileDraft } from '../agent-profile-drafts'
 import { askConfirm } from '../confirm-dialog'
 import { AgentAvatar } from './AgentAvatar'
+import { AgentAvatarDialog, AvatarEditButton } from './AvatarDialog'
 import { AgentIcon, BookmarkIcon, CheckIcon, GroupChatIcon, PersonIcon, PlugIcon, SlidersIcon } from './icons'
 import { AgentModelPicker } from './AgentModelPicker'
 import { ChatPicker } from './ChatPicker'
@@ -53,6 +54,8 @@ export function AgentProfileEditor({ profile, seed, template, copyFrom, onCancel
   const { fields, setFields } = draft
   const [picked, setSection] = useState<ProfileEditorSection>(initialSection)
   const [saved, setSaved] = useState(false)
+  const [editingAvatar, setEditingAvatar] = useState(false)
+  const canEditAvatar = useCore((state) => state.rpc?.features.includes('agent-profile-avatar') ?? false)
   const profiles = useCore((state) => state.agentProfiles)
   const squads = useCore((state) => state.squads)
   const repos = useCore((state) => state.skillRepos)
@@ -146,10 +149,12 @@ export function AgentProfileEditor({ profile, seed, template, copyFrom, onCancel
   }
   return <div className="squad-page-body profile-editor" onKeyDown={(event) => { if (event.target instanceof HTMLElement && event.target.closest('dialog')) return; if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (!busy && (draft.dirty || !profile)) event.currentTarget.querySelector('form')?.requestSubmit() } }}>
     <header className="profile-editor-summary">
-      <span className="profile-editor-avatar">{profile ? <AgentAvatar id={profile.id} /> : <AgentIcon agent={fields.agent} />}</span>
+      {profile && canEditAvatar ? <AvatarEditButton label={t('AgentAvatar.edit')} onClick={() => setEditingAvatar(true)}><AgentAvatar id={profile.id} /></AvatarEditButton>
+        : <span className="profile-editor-avatar">{profile ? <AgentAvatar id={profile.id} /> : <AgentIcon agent={fields.agent} />}</span>}
       <div><h3>{fields.name.trim() || t('AgentProfiles.create')}</h3><p>{[agentLabel(fields.agent), fields.model].filter(Boolean).join(' · ')} · {t(toChannels ? 'ProfileEditor.platformOnly' : 'ProfileEditor.localAvailable')}</p></div>
       <span className="profile-editor-draft">{draft.dirty ? t('ProfileEditor.unsaved') : saved ? t('ProfileEditor.saved') : t(profile ? 'ProfileEditor.savedConfiguration' : 'ProfileEditor.newDraft')}</span>
     </header>
+    {profile && editingAvatar && <AgentAvatarDialog id={profile.id} onClose={() => setEditingAvatar(false)} />}
     <div className="profile-editor-layout">
       <nav className="profile-editor-nav" aria-label={t('ProfileEditor.navigation')}>
         {sections.map(({ id, title, detail, icon: Icon }) => <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}><Icon /><span><strong>{title}</strong><small>{detail}</small></span></button>)}

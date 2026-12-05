@@ -11,7 +11,8 @@ import { useChatFiles } from './ChatContextMenu'
 import { openAgentProfile } from './AgentProfiles'
 import { AgentAvatar } from './AgentAvatar'
 import { FileTypeIcon } from './FileTypeIcon'
-import { AgentIcon, ChatIcon, FolderIcon, GlobeIcon, SquadIcon } from './icons'
+import { AgentIcon, ChatIcon, FolderIcon, GlobeIcon } from './icons'
+import { SquadAvatar } from './SquadAvatar'
 import './chat-reference.css'
 
 // The icon the mention menu showed for it: an agent's own mark, a file's type.
@@ -19,7 +20,7 @@ export function ReferenceIcon({ target }: { target: ChatReferenceTarget }) {
   const agent = useCore((state) => target.kind === 'agent' ? state.agentProfiles[target.id]?.agent ?? null : null)
   const dark = useSyncExternalStore(onThemeChange, isDarkTheme, () => false)
   if (target.kind === 'conversation') return <ChatIcon />
-  if (target.kind === 'squad') return <SquadIcon />
+  if (target.kind === 'squad') return <SquadAvatar id={target.id} />
   // A saved agent's face; one no longer saved keeps the plain agent mark.
   if (target.kind === 'agent') return agent ? <AgentAvatar id={target.id} /> : <AgentIcon agent={null} />
   if (target.kind === 'project') return <FolderIcon />

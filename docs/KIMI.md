@@ -11,7 +11,11 @@ Antumi 通过官方 `kimi acp` 接入 Kimi Code CLI，复用通用 ACP driver。
 
 ## 会话项目与订阅
 
-Kimi Code 按工作目录区分项目。新建普通聊天时，主项目使用实际目录，附加项目按原有方式传给会话。无项目的新聊天共用 Antumi 数据目录下的 `chat-workspaces/Antumi 临时聊天`。这些聊天能看见同目录里的文件，聊天记录、附件和会话 ID 仍各自保存。后续添加主项目时沿用 Antumi 的会话交接流程。旧会话按已保存的目录恢复；独立工作树和需要隔离的运行保留实际工作目录。
+Antumi 通过 ACP 创建聊天时，将主项目的实际目录作为 `cwd` 交给 Kimi Code CLI，附加项目随会话传入。Kimi Code 有两种项目身份：CLI 按目录登记的项目（`wd_`）和桌面端手动创建的项目（`wm_`）。同名、同路径也可以有两个项目 ID。CLI 2.3.3 的 ACP 新建接口按目录选项目，其本机 HTTP 新建接口也只接受 `wd_` ID。
+
+要让两个入口今后的聊天出现在同一组，可先在 Antumi 为该目录创建一条容易辨认的会话，再到 Kimi Code 桌面端找到包含它的项目，从该项目新建后续聊天。原有会话仍在各自的项目里。[Kimi Code 项目存储说明](https://moonshotai.github.io/kimi-code/en/configuration/data-locations.html)
+
+无项目的新聊天共用 Antumi 数据目录下的 `chat-workspaces/Antumi 临时聊天`。这些聊天能看见同目录里的文件，聊天记录、附件和会话 ID 仍各自保存。后续添加主项目时沿用 Antumi 的会话交接流程。旧会话按已保存的目录恢复；独立工作树和需要隔离的运行保留实际工作目录。
 
 「外部智能体」显示默认模型配置，状态栏和额度设置显示 Kimi Code 官方订阅返回的额度窗口、已用比例和重置时间。第三方模型可以和已登录的 Kimi Code 订阅共存；订阅额度仅供查看。Kimi Code 每次实际返回的窗口取决于账号，月总额度沿用其官方口径。计费或每轮 token 明细与这些订阅窗口分别计算。
 

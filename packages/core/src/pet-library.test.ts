@@ -66,6 +66,30 @@ describe('downloadable pet packages', () => {
     await local.close()
   })
 
+  it('offers bundled Lin Siyu offline and preserves it across catalog refreshes', async () => {
+    const bundledDirectory = path.resolve(import.meta.dirname, '../../../community/pets/sumi')
+    const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValueOnce(new Error('offline'))
+    const bundled = new PetLibrary(root, { bundledDirectory, fetch })
+    try {
+      await bundled.load()
+      const { catalog, bundled: included } = await bundled.list(true)
+      expect(included).toEqual(['sumi'])
+      const sumi = catalog.find((pet) => pet.id === 'sumi')
+      expect(sumi?.version).toBe('1.4.0')
+      expect(catalog.map((pet) => pet.id)).toContain('moss')
+      fetch.mockResolvedValueOnce(new Response(JSON.stringify({ format: 1, pets: [entry, { ...sumi, version: '9.0.0' }] })))
+      expect((await bundled.list(true)).catalog).toEqual([sumi, ...PetCatalog.parse({ format: 1, pets: [entry] }).pets])
+      fetch.mockClear()
+      await bundled.install('sumi')
+      expect((await bundled.read('sumi')).manifest.version).toBe('1.4.0')
+      await bundled.remove('sumi')
+      await bundled.install('sumi')
+      expect(fetch).not.toHaveBeenCalled()
+    } finally {
+      await bundled.close()
+    }
+  })
+
   it('rejects changed packages and preserves the previously installed pet', async () => {
     await library.install('moss')
     const newer = { ...entry, version: '1.0.1' }

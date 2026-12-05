@@ -18,6 +18,8 @@ extraResources:
     filter: ['*.mjs']
   - from: out/backend/plugins
     to: backend/plugins
+  - from: out/backend/pets
+    to: backend/pets
   - from: out/backend/node_modules/node-pty
     to: backend/node_modules/node-pty
   # The backend as another Linux machine runs it: a WSL distro on Windows, an SSH host anywhere

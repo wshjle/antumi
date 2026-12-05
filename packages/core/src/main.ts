@@ -580,6 +580,7 @@ const plugins = new PluginService(path.join(paths.home, 'plugins'), packageJson.
 await plugins.load()
 const pets = new PetLibrary(path.join(paths.home, 'pets'), {
   developmentDirectory: process.env.ANTUMI_PET_DIRECTORY,
+  bundledDirectory: path.join(import.meta.dirname, 'pets'),
   changed: (state) => server?.broadcast('pets.changed', state)
 })
 await pets.load()

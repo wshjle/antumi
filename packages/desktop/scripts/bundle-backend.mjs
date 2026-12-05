@@ -19,6 +19,16 @@ mkdirSync(out, { recursive: true })
 mkdirSync(path.join(out, 'plugins/dsh'), { recursive: true })
 cpSync(path.join(repo, 'packages/dsh-runtime/dist/runtime.tgz'), path.join(out, 'plugins/dsh/runtime.tgz'))
 
+const petSource = path.join(repo, 'community/pets/sumi')
+const petOutput = path.join(out, 'pets')
+const petCatalog = path.join(petSource, 'catalog.json')
+mkdirSync(petOutput)
+cpSync(petCatalog, path.join(petOutput, 'catalog.json'))
+for (const { id, version } of JSON.parse(readFileSync(petCatalog, 'utf8')).pets) {
+  const archive = `${id}-${version}.zip`
+  cpSync(path.join(petSource, archive), path.join(petOutput, archive))
+}
+
 // Some bundled CJS dependencies call require() at runtime; give the ESM output one.
 const banner = `import { createRequire as __antumiRequire } from 'node:module';\nconst require = __antumiRequire(import.meta.url);\n`
 

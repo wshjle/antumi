@@ -28,6 +28,7 @@ function validateCatalog(value: unknown): PetCatalog {
 
 export class PetLibrary {
   private catalog = PetCatalog.parse(fallback)
+  private bundled = new Map<string, PetCatalogEntry>()
   private installed: z.infer<typeof Installed> = []
   private downloads = new Map<string, Download>()
   private pending: Promise<unknown> = Promise.resolve()
@@ -39,10 +40,18 @@ export class PetLibrary {
     fetch?: typeof fetch
     // A local catalog and its sibling ZIP files, explicitly configured for development.
     developmentDirectory?: string
+    bundledDirectory?: string
   } = {}) {}
 
   async load(): Promise<void> {
     await mkdir(this.root, { recursive: true, mode: 0o700 })
+    const { bundledDirectory, developmentDirectory } = this.options
+    if (bundledDirectory && !developmentDirectory) {
+      const bundled = await readJsonIfExists(path.join(bundledDirectory, 'catalog.json'))
+      if (bundled !== undefined) {
+        for (const entry of validateCatalog(bundled).pets) this.bundled.set(entry.id, entry)
+      }
+    }
     const cached = await readJsonIfExists(path.join(this.root, 'catalog.json')).catch(() => undefined)
     if (cached !== undefined) try { this.catalog = validateCatalog(cached) } catch { /* Ignore a damaged cache. */ }
     const raw = await readJsonIfExists(path.join(this.root, 'installed.json')).catch(() => undefined)
@@ -56,7 +65,13 @@ export class PetLibrary {
   }
 
   state(): PetLibraryState {
-    return { catalog: this.catalog.pets.filter((p) => p.id !== 'clay'), installed: [...this.installed], downloads: [...this.downloads].map(([id, d]) => ({ id, received: d.received, total: d.total })) }
+    const bundled = [...this.bundled.values()]
+    return {
+      catalog: [...bundled, ...this.catalog.pets.filter((p) => !this.bundled.has(p.id))].filter((p) => p.id !== 'clay'),
+      ...(bundled.length ? { bundled: bundled.map((p) => p.id) } : {}),
+      installed: [...this.installed],
+      downloads: [...this.downloads].map(([id, d]) => ({ id, received: d.received, total: d.total }))
+    }
   }
 
   async list(refresh = false): Promise<PetLibraryState> {
@@ -72,12 +87,13 @@ export class PetLibrary {
     if (id === 'clay') return Promise.reject(new Rejection('pet-builtin'))
     const active = this.downloads.get(id)
     if (active) return active.done
-    const entry = this.catalog.pets.find((p) => p.id === id)
+    const bundled = this.bundled.get(id)
+    const entry = bundled ?? this.catalog.pets.find((p) => p.id === id)
     if (!entry) return this.installed.some((p) => p.id === id) ? Promise.resolve(this.state()) : Promise.reject(new Rejection('pet-not-found'))
     if (this.installed.some((p) => p.id === id && comparePetVersions(p.version, entry.version) >= 0)) return Promise.resolve(this.state())
     const download: Download = { abort: new AbortController(), received: 0, total: entry.size, done: Promise.resolve(this.state()) }
     this.downloads.set(id, download); this.publish()
-    download.done = this.installInner(entry, download).catch((error: unknown) => {
+    download.done = this.installInner(entry, download, bundled ? this.options.bundledDirectory : this.options.developmentDirectory).catch((error: unknown) => {
       if (download.abort.signal.aborted) throw new Rejection('pet-cancelled')
       throw new Rejection('pet-download-failed', error instanceof Error ? error.message : 'Pet installation failed')
     }).finally(() => { this.downloads.delete(id); this.publish() }).then(() => this.state())
@@ -150,7 +166,7 @@ export class PetLibrary {
     const url = new URL(entry.url)
     if (url.protocol !== 'https:' || url.hostname !== 'github.com' || !url.pathname.startsWith('/flyhero/antumi-pets/releases/download/')) throw new Error('Pet package is not from the configured repository')
   }
-  private async installInner(entry: PetCatalogEntry, download: Download): Promise<PetLibraryState> {
+  private async installInner(entry: PetCatalogEntry, download: Download, localDirectory?: string): Promise<PetLibraryState> {
     this.checkUrl(entry)
     const signal = AbortSignal.any([download.abort.signal, AbortSignal.timeout(60_000)])
     let previous = 0
@@ -158,8 +174,8 @@ export class PetLibrary {
       download.received = received
       if (Date.now() - previous >= 100) { previous = Date.now(); this.publish() }
     }
-    const data = this.options.developmentDirectory
-      ? await readFile(path.join(this.options.developmentDirectory, `${entry.id}-${entry.version}.zip`), { signal })
+    const data = localDirectory
+      ? await readFile(path.join(localDirectory, `${entry.id}-${entry.version}.zip`), { signal })
       : await this.download(entry.url, entry.size, signal, progress)
     signal.throwIfAborted()
     const { manifest, files } = await unpackPet(data, entry)

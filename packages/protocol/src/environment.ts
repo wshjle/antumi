@@ -22,6 +22,8 @@ export type AgentAuthentication = z.infer<typeof AgentAuthentication>
 
 export const EnvironmentCheck = AgentAuthentication.extend({
   tool: EnvironmentTool,
+  // The native CLI resolved its default model independently of its subscription login.
+  nativeModelsReady: z.boolean().optional(),
   // Active and available backends for an agent with more than one. Older cores omit it.
   runtime: z.object({ active: z.string(), available: z.array(z.string()) }).optional(),
   status: EnvironmentCheckStatus,
@@ -99,8 +101,9 @@ export function environmentProblems(environment: Pick<Environment, 'checks'>, co
   }
   if (configuration && AGENT_KINDS.some((agent) => agentReadiness(agent, environment, configuration.disabled, configuration.providers).state === 'ready')) return problems
   // A tool that could not be asked is given the benefit of the doubt.
-  if (present.length > 0 && present.every((check) => check.signedIn === false)) problems.push({ code: 'no-signed-in-agent' })
-  else present.filter((check) => check.signedIn === false).forEach((check) => problems.push({ code: 'signed-out', tool: check.tool }))
+  const signedOut = (check: EnvironmentCheck) => check.signedIn === false && !check.nativeModelsReady
+  if (present.length > 0 && present.every(signedOut)) problems.push({ code: 'no-signed-in-agent' })
+  else present.filter(signedOut).forEach((check) => problems.push({ code: 'signed-out', tool: check.tool }))
   return problems
 }
 

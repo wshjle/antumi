@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { readKimiSubscription } from './kimi-usage'
 import { kimiTranscripts } from './kimi-transcripts'
 import type { AgentAdapter } from '../agent-adapter'
 import { AcpDriver } from '../acp/acp-driver'
@@ -10,6 +11,7 @@ import { detectKimi, kimiCatalog, kimiInstallation, requireKimi } from './kimi-c
 export const kimi: AgentAdapter = {
   kind: 'kimi',
   sharedChatDirectory: 'Antumi 临时聊天',
+  usage: readKimiSubscription,
   // Its own and Claude Code's and Codex's, all of them; of the two Agent Skills folders only the first
   // that exists (skill/__init__.py in Kimi Code).
   globalSkillDirs: () => {

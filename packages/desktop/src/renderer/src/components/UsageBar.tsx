@@ -26,7 +26,7 @@ import {
 import { activateAccount, openUsageCard, refreshUsage, setSettingsOpen, spendResetCredit, useCore } from '../core-store'
 import { accountName, accountsOf } from '../agent-accounts'
 import { useInstalledAgents } from '../installed-agents'
-import { agentLabel } from '../labels'
+import { usageLabel, agentLabel } from '../labels'
 import { usePreferences, type Preferences } from '../preferences'
 import { adviceText, alternativeAgent, lighterWorkStep, paceText, spacedText } from '../quota-advice-text'
 import { clearsText, elapsedPercent, formatClock, formatDuration, globalResetText, percentText, resetText, shownPercent, SPEND_OUTCOME_TEXT, spendNote, useNow, windowLabel } from '../usage-format'
@@ -360,7 +360,7 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
       id={id}
       ref={cardRef}
       role="dialog"
-      aria-label={t('UsageBar.usageQuota', { value1: agentLabel(usage.agent) })}
+      aria-label={t('UsageBar.usageQuota', { value1: usageLabel(usage.agent) })}
       className="usage-card"
       style={{ left, bottom, width: CARD_WIDTH }}
       onMouseEnter={onEnter}
@@ -370,7 +370,7 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
     >
       <div className="usage-card-title">
         <span>
-          {agentLabel(usage.agent)}
+          {usageLabel(usage.agent)}
           {accountLabel && <span className="muted"> · {accountLabel}</span>}
           {usage.plan && <span className="muted"> · {usage.plan}</span>}
         </span>
@@ -526,7 +526,7 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
         }}
       >
         {/* Just the mark: the card that opens on hover leads with the full name. */}
-        <span className="usage-agent" role="img" aria-label={agentLabel(usage.agent)}>
+        <span className="usage-agent" role="img" aria-label={usageLabel(usage.agent)}>
           <AgentIcon agent={usage.agent} />
         </span>
         {accountLabel && <span className="usage-account">{accountLabel}</span>}

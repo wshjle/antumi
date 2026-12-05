@@ -22,6 +22,9 @@ export function agentReadiness(agent: AgentKind, environment: Pick<Environment, 
   }
   if (check.problem) return { state: check.problem }
   if (check.status === 'unknown') return { state: 'needs-check' }
+  if (check.nativeModelsReady !== undefined) return check.nativeModelsReady
+    ? { state: 'ready', via: 'account', authSource: 'native-provider' }
+    : { state: 'needs-provider' }
   if (check.signedIn === true) return { state: 'ready', via: 'account', ...(check.authSource ? { authSource: check.authSource } : {}) }
   const compatible = providers.filter((entry) => entry.hasKey && providerEndpoint(entry, agent) !== null)
   const failure = (entry: ModelProvider): ModelProviderProbe | null => {

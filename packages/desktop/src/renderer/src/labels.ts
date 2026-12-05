@@ -17,6 +17,10 @@ export const STATUS_HINT: Record<TaskStatus, string> = localized(() => ({
   abandoned: t('labels.cancelledCanBeReopened')
 }))
 
+export function usageLabel(kind: AgentKind): string {
+  return agentDescriptor(kind, getLocale()).independentSubscription ?? agentLabel(kind)
+}
+
 export function agentLabel(kind: AgentKind): string {
   return agentDescriptor(kind).label
 }

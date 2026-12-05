@@ -3,7 +3,7 @@ import { AGENT_KINDS, type AgentKind } from '@antumi/protocol'
 import { t } from '../i18n'
 import { refreshUsage, setChatSettings, setSettingsOpen, useAccountsSupported, useCore } from '../core-store'
 import { setPreference, usePreferences } from '../preferences'
-import { agentLabel } from '../labels'
+import { usageLabel } from '../labels'
 import { Segmented, SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 import { UsageAutomationSettings } from './UsageAutomationSettings'
 import { SettingsQuotaReadout } from './SettingsQuotaReadout'
@@ -16,7 +16,7 @@ function QuotaAgentRow({ agent, disabled }: { agent: AgentKind; disabled: boolea
   const hidden = usePreferences((s) => s.hiddenUsageAgents)
   return (
     <div className="quota-agent-row">
-      <div className="quota-agent-identity"><AgentIcon agent={agent} /><div><span id={labelId}>{agentLabel(agent)}</span>{usage?.plan && <span className="settings-quota-note">{usage.plan}</span>}</div></div>
+      <div className="quota-agent-identity"><AgentIcon agent={agent} /><div><span id={labelId}>{usageLabel(agent)}</span>{usage?.plan && <span className="settings-quota-note">{usage.plan}</span>}</div></div>
       <SettingsQuotaReadout usage={usage} />
       <Toggle labelId={labelId} checked={!hidden.includes(agent)} disabled={disabled} onChange={(next) => {
         const current = usePreferences.getState().hiddenUsageAgents

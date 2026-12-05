@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AgentKind } from './task'
+import { agentDescriptor } from './agents'
 
 // session: rolling 5 hours · weekly: 7 days · monthly: billing month · daily: the provider's day.
 // A client names the kinds it reads (usage.list); core sends it no reading with another, since an
@@ -93,6 +94,11 @@ export const AgentUsage = z.object({
   globalResets: GlobalResets.nullable().optional()
 })
 export type AgentUsage = z.infer<typeof AgentUsage>
+
+// A native provider can run even when the CLI's separate official subscription is exhausted.
+export function executionUsage(usage: AgentUsage | undefined): AgentUsage | undefined {
+  return usage && !agentDescriptor(usage.agent).independentSubscription ? usage : undefined
+}
 
 export function usageReadable(kinds: ReadonlySet<string>, usage: AgentUsage): boolean {
   return usage.windows.every((window) => kinds.has(window.kind))

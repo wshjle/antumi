@@ -1,3 +1,4 @@
+import { SettingsQuotaReadout } from './SettingsQuotaReadout'
 import { SupportActions } from './ContactAuthor'
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useId, useState, type ReactNode } from 'react'
@@ -131,7 +132,7 @@ function CliMaintenance({ kind, check }: { kind: AgentKind; check: EnvironmentCh
       )}
       <details className="agent-cli-details">
         <summary>{t('InstalledAgentsSettings.details')}</summary>
-        {check.signedIn === null && !agentDescriptor(kind).environment.verifyNativeModels && <p className="settings-row-description">{t('InstalledAgentsSettings.signInUnknown')}</p>}
+        {check.signedIn === null && check.nativeModelsReady === undefined && !agentDescriptor(kind).environment.verifyNativeModels && <p className="settings-row-description">{t('InstalledAgentsSettings.signInUnknown')}</p>}
         {(channelText || path) && (
           <p className="settings-row-description mono agent-row-where" title={path ?? undefined}>
             {channelText ? (path ? `${channelText} · ${path}` : channelText) : path}
@@ -192,6 +193,8 @@ function AgentRow({ kind, check, enabled, last }: { kind: AgentKind; check: Envi
   const disabled = usePreferences((s) => s.disabledAgents)
   const probes = useProviderProbes((s) => s.probes)
   const readiness = agentReadiness(kind, environment, disabled, providers, probes)
+  const subscription = agentDescriptor(kind, getLocale()).independentSubscription
+  const usage = useCore((s) => s.usage?.[kind])
   const [nativeModels, setNativeModels] = useState<NativeModelsCheck>({ state: 'idle' })
   const checkNative = enabled && check.status === 'ok' && !check.problem && agentDescriptor(kind).environment.verifyNativeModels
   const canVerifyNative = rpc?.features.includes('chat-catalog-refresh') ?? false
@@ -231,11 +234,19 @@ function AgentRow({ kind, check, enabled, last }: { kind: AgentKind; check: Envi
           {!enabled && <span className="agent-row-pill">{t('InstalledAgentsSettings.disabled')}</span>}
           {enabled && (
             <span className="environment-pill" data-level={badge.level} aria-live={nativeBadge ? 'polite' : undefined}>
-              {badge.text}
+              {check.nativeModelsReady === undefined ? badge.text : t(check.nativeModelsReady ? 'InstalledAgentsSettings.modelsConfigured' : 'InstalledAgentsSettings.configureModel')}
             </span>
           )}
         </div>
-        {readiness.state === 'ready' && readiness.via === 'account' && readiness.authSource === 'native-provider' && <p className="settings-row-description">{t('InstalledAgentsSettings.nativeProviderHint')}</p>}
+        {enabled && subscription && check.status === 'ok' && (
+          <div className="settings-row-description">
+            <span>{subscription}</span>
+            {usage?.status === 'signed-out' || (!usage && check.signedIn === false)
+              ? <p>{t('InstalledAgentsSettings.subscriptionLogin', { agent: agentLabel(kind) })}</p>
+              : <SettingsQuotaReadout usage={usage} />}
+          </div>
+        )}
+        {check.nativeModelsReady === undefined && readiness.state === 'ready' && readiness.via === 'account' && readiness.authSource === 'native-provider' && <p className="settings-row-description">{t('InstalledAgentsSettings.nativeProviderHint')}</p>}
         {check.requiresStandaloneCli ? (
           <Fix label={checkStatusText(check)} command={agentDescriptor(kind, getLocale()).environment.install} />
         ) : check.status === 'unknown' && <p className="settings-row-description">{tr('InstalledAgentsSettings.checkWhetherTheCliCanStart', { value1: checkStatusText(check), value2: agentDescriptor(kind, getLocale()).environment.outdated?.hint ?? '' })}</p>}

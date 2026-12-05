@@ -2,6 +2,7 @@ import { t } from '../i18n'
 import {
   AGENT_KINDS,
   agentAdvice,
+  executionUsage,
   quotaVerdict,
   rankAgents,
   recommendAgent,
@@ -28,11 +29,11 @@ export function modelText(model: Pick<ChatModel, 'id' | 'label' | 'description'>
 }
 
 function verdictOf(agent: AgentKind, now: number, model?: string | null): QuotaVerdict {
-  return quotaVerdict(useCore.getState().usage?.[agent], now, model)
+  return quotaVerdict(executionUsage(useCore.getState().usage?.[agent]), now, model)
 }
 
 const usageList = (usage: Partial<Record<AgentKind, AgentUsage>> | null): AgentUsage[] =>
-  AGENT_KINDS.map((agent) => usage?.[agent]).filter((entry) => entry !== undefined)
+  AGENT_KINDS.map((agent) => executionUsage(usage?.[agent])).filter((entry) => entry !== undefined)
 
 // The agent among `candidates` best spent now, where it is clearly the better one; null while
 // the user has quota advice off.
@@ -77,7 +78,7 @@ export function AgentQuotaHint({ agent, model, className }: { agent: AgentKind; 
   const display = usePreferences((s) => s.usageDisplay)
   const now = useNow(60_000)
   const adviceOn = usePreferences((s) => s.quotaAdvice)
-  const verdict = quotaVerdict(usage, now, model)
+  const verdict = quotaVerdict(executionUsage(usage), now, model)
   const text = quotaText(verdict, display, now)
   if (!text || !verdict.window) {
     return null

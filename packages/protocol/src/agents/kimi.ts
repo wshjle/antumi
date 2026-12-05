@@ -15,6 +15,7 @@ export const kimi: AgentDescriptor = {
       signIn: 'Run kimi login in a terminal, or configure a provider in Kimi Code',
       outdated: { status: 'Requires Kimi Code 2.3.2', hint: ', version 2.3.2 or later; the legacy Python kimi-cli is unsupported' }
     },
+    independentSubscription: 'Kimi Code subscription',
     usageWhere: 'Check in the Kimi Code console'
   } },
   label: 'Kimi Code',
@@ -39,5 +40,6 @@ export const kimi: AgentDescriptor = {
     signIn: '在终端里运行 kimi login，或在 Kimi Code 里配置模型服务商',
     outdated: { status: '需要 Kimi Code 2.3.2', hint: '，并使用 2.3.2 以上版本；不支持旧 Python 版 kimi-cli' }
   },
+  independentSubscription: 'Kimi Code 订阅额度',
   usageWhere: '在 Kimi Code 控制台查看'
 }

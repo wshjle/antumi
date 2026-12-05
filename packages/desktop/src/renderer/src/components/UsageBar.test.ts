@@ -39,6 +39,14 @@ describe('status bar usage visibility', () => {
     expect(useCore.getState().usage).toBe(usage)
   })
 
+  it('displays Kimi Code subscription windows alongside other agents independently of the chat model', () => {
+    useCore.setState({ usage: { kimi: { ...reading('kimi'), windows: [
+      { kind: 'session', usedPercent: 40, model: null, windowMinutes: 300, resetsAt: null }
+    ] } } })
+    expect(render()).toContain('aria-label="Kimi Code 订阅额度"')
+    expect(render()).toContain('5h')
+  })
+
   it('renders nothing when every reported Agent is hidden, without a sign-in warning', () => {
     usePreferences.setState({ hiddenUsageAgents: ['claude', 'codex'] })
     expect(render()).toBe('')

@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { quotaVerdict, type AgentKind } from '@antumi/protocol'
+import { executionUsage, quotaVerdict, type AgentKind } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
@@ -43,7 +43,7 @@ export function AgentPicker({
           label: agentLabel(kind),
           icon: <AgentIcon agent={kind} />,
           description: installed.includes(kind)
-            ? [kind === recommended ? t('AgentPicker.recommended') : null, quotaText(quotaVerdict(usage?.[kind], now), display, now)].filter(Boolean).join(' · ') || null
+            ? [kind === recommended ? t('AgentPicker.recommended') : null, quotaText(quotaVerdict(executionUsage(usage?.[kind]), now), display, now)].filter(Boolean).join(' · ') || null
             : t('AgentPicker.notInstalled')
         })),
         ...(agent ? [{ value: '', label: t('AgentPicker.unspecified'), icon: <AgentIcon agent={null} /> }] : [])

@@ -68,6 +68,13 @@ describe('agentReadiness', () => {
     expect(environmentProblems({ checks: [{ tool: 'git', status: 'missing', path: null, version: null, signedIn: null }, ...environment.checks] }, { providers: [provider], disabled: [] })).toEqual([{ code: 'git-missing' }])
   })
 
+  it('treats native Kimi Code model configuration separately from subscription login', () => {
+    const configured = check('kimi', { signedIn: false, nativeModelsReady: true })
+    expect(agentReadiness('kimi', configured, [], []).state).toBe('ready')
+    expect(environmentProblems(configured)).toEqual([])
+    expect(agentReadiness('kimi', check('kimi', { signedIn: true, nativeModelsReady: false }), [], []).state).toBe('needs-provider')
+  })
+
   it('reads the new reason optionally and scopes user confirmation to a working installation', () => {
     expect(EnvironmentCheck.parse(check('claude').checks[0]).problem).toBeUndefined()
     expect(agentSetupIdentity('claude', check('claude'))).not.toBe(agentSetupIdentity('claude', check('claude', { version: '2.0.0' })))

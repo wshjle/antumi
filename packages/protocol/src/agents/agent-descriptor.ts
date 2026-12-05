@@ -8,7 +8,7 @@ export type AgentModeText = { label: string; description: string }
 // the agent's rules here rather than re-encoding them, and a new agent is one more descriptor.
 export type AgentDescriptor = {
   label: string
-  translations?: { en: Partial<Pick<AgentDescriptor, 'modes' | 'backendNames' | 'environment' | 'usageWhere' | 'nativePlanRun' | 'accountKeys' | 'accountSites'>> }
+  translations?: { en: Partial<Pick<AgentDescriptor, 'modes' | 'backendNames' | 'environment' | 'independentSubscription' | 'usageWhere' | 'nativePlanRun' | 'accountKeys' | 'accountSites'>> }
   // The command the user runs themselves, to sign in or refresh its credentials.
   cli: string
   // Where native credentials come from; separate from Antumi-managed model providers.
@@ -107,6 +107,8 @@ export type AgentDescriptor = {
   }
   // Where a usage reset can be used.
   usageWhere: string
+  // This subscription can coexist with another native provider, so its limits are for display.
+  independentSubscription?: string
   quotaAutomation?: { model: string; resetCredits: boolean }
   // Its product on limitreset.net, which gathers the resets its service announces for everyone.
   resetTracker?: string

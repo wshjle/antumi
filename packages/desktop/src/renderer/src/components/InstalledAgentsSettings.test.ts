@@ -97,6 +97,16 @@ describe('InstalledAgentsSettings', () => {
     expect(html).not.toContain('>升级<')
   })
 
+  it('shows configured Kimi Code models independently of subscription login', () => {
+    const environment = check('kimi')
+    environment.checks[0]!.nativeModelsReady = true
+    useCore.setState({ environment, usage: { kimi: { agent: 'kimi', status: 'signed-out', plan: null, error: null, updatedAt: 0, resetCredits: null, windows: [] } } })
+    expect(render()).toContain('模型已配置')
+    expect(render()).toContain('登录 Kimi Code 官方账号后可查看订阅额度')
+    expect(render()).not.toContain('尚未确认')
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('keeps the account guidance for other agents', () => {
     useCore.setState({ environment: check('codex') })
     expect(render()).toContain('尚未确认登录状态')

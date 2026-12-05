@@ -1,4 +1,4 @@
-import { quotaVerdict, type AgentUsage, type QuotaVerdict, type UsageWindow } from '@antumi/protocol'
+import { executionUsage, quotaVerdict, type AgentUsage, type QuotaVerdict, type UsageWindow } from '@antumi/protocol'
 import { clock } from './chat-text'
 import { t } from './i18n'
 
@@ -35,7 +35,7 @@ export function shownQuotas(usage: readonly AgentUsage[] | null, now = Date.now(
 
 // For the agent about to be started: said only once a cap is reached.
 export function exhaustedText(usage: AgentUsage | undefined, model: string | null, now = Date.now()): string | null {
-  const verdict = quotaVerdict(usage, now, model)
+  const verdict = quotaVerdict(executionUsage(usage), now, model)
   if (verdict.state !== 'exhausted' || !verdict.window) return null
   const window = windowName(verdict.window)
   return verdict.window.resetsAt === null ? t('quotaExhausted', { window }) : t('quotaExhaustedResets', { window, time: clock(verdict.window.resetsAt, now) })

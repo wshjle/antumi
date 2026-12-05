@@ -4,12 +4,10 @@ import { promisify } from 'node:util'
 import type { AgentCliInstallation, ChatCatalog } from '@antumi/protocol'
 import { launchFile } from '@antumi/protocol/node'
 import { findOnPath, parseVersion } from '../../environment-check'
-import { probeChatCatalog } from '../../chat-catalog'
+import { readKimiConfiguration, readKimiModels } from './kimi-models'
 import { Rejection } from '../../rejection'
 import { checkCliVersion } from '../cli-version-check'
 import type { AgentDetection } from '../agent-adapter'
-import { AcpDriver } from '../acp/acp-driver'
-import { kimiDialect } from './kimi-dialect'
 
 const execute = promisify(execFile)
 
@@ -20,7 +18,7 @@ export function kimiCompatible(version: string | null): boolean {
   return major > 2 || (major === 2 && (minor > 3 || (minor === 3 && patch >= 2)))
 }
 
-async function kimiVersion(command: string): Promise<string | null> {
+export async function kimiVersion(command: string): Promise<string | null> {
   await refreshActiveAgentProxy()
   const launch = launchFile(command, ['--version'], buildActiveAgentChildEnv('kimi'))
   const result = await execute(launch.file, launch.args, { env: launch.env, timeout: 10_000, maxBuffer: 1024 * 1024, windowsHide: true }).catch(() => null)
@@ -31,10 +29,9 @@ export async function detectKimi(pathEnv: string, platform: NodeJS.Platform): Pr
   const path = await findOnPath('kimi', pathEnv, platform)
   if (!path) return { status: 'missing', version: null, path: null, signedIn: null }
   const version = await kimiVersion(path)
-  return {
-    status: kimiCompatible(version) ? 'ok' : 'unknown', version, path, signedIn: null,
-    ...(!kimiCompatible(version) ? { problem: version === null ? 'probe-failed' as const : 'incompatible-version' as const } : {})
-  }
+  if (!kimiCompatible(version)) return { status: 'unknown', version, path, signedIn: null, problem: version === null ? 'probe-failed' : 'incompatible-version' }
+  const configuration = await readKimiConfiguration(path).catch(() => ({ signedIn: null }))
+  return { status: 'ok', version, path, ...configuration }
 }
 
 export async function requireKimi(): Promise<string> {
@@ -45,9 +42,8 @@ export async function requireKimi(): Promise<string> {
   return command
 }
 
-// Session creation lists configured models without sending anything to the model or signing in.
-export async function kimiCatalog(cwd: string): Promise<ChatCatalog | null> {
-  return probeChatCatalog(new AcpDriver(kimiDialect, 'catalog', { cwd, extraDirs: [], resume: null }), { command: await requireKimi(), args: ['acp'] }, cwd, undefined, 'kimi')
+export async function kimiCatalog(): Promise<ChatCatalog | null> {
+  return readKimiModels(await requireKimi())
 }
 
 export function kimiInstallation(platform: NodeJS.Platform): AgentCliInstallation {

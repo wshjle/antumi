@@ -93,6 +93,7 @@ export const PetCatalog = z.object({ format: z.literal(1), pets: z.array(PetCata
 export type PetCatalog = z.infer<typeof PetCatalog>
 export const PetLibraryState = z.object({
   catalog: z.array(PetCatalogEntry), installed: z.array(PetMetadata),
+  bundled: z.array(PetId).optional(),
   downloads: z.array(z.object({ id: PetId, received: z.number().nonnegative(), total: z.number().nonnegative() }))
 })
 export type PetLibraryState = z.infer<typeof PetLibraryState>

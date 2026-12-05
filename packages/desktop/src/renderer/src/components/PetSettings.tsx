@@ -45,19 +45,24 @@ export function PetStylePicker({ labelId }: { labelId: string }) {
     <div className="pet-style-picker" role="radiogroup" aria-labelledby={labelId}>
       {entries.map((entry) => {
         const builtin = entry.id === 'clay', installed = builtin || state.installed.some((p) => p.id === entry.id)
+        const bundled = state.bundled?.includes(entry.id)
         const download = state.downloads.find((d) => d.id === entry.id)
         const catalog = state.catalog.find((p) => p.id === entry.id)
         const installedVersion = state.installed.find((p) => p.id === entry.id)?.version
         const update = !!catalog && !!installedVersion && comparePetVersions(catalog.version, installedVersion) > 0
+        const status = builtin ? t('Pet.builtin')
+          : bundled ? download ? t('Pet.installing') : installed ? t('Pet.useIncluded') : t('Pet.installAndUse')
+          : download ? t('Pet.downloading', { percent: Math.floor(download.received / Math.max(1, download.total) * 100) })
+          : installed ? t('Pet.installed') : t('Pet.downloadAndUse', { size: Math.ceil((catalog?.size ?? 0) / 1024) })
         return <div className="pet-style-card" key={entry.id}>
           <button type="button" role="radio" aria-checked={selected === entry.id} disabled={!!download || (!builtin && (!supported || !ready))} className="pet-style-option" onClick={() => void choose(entry.id)}>
             {builtin ? <span className="pet-style-art pet-style-builtin" style={{ backgroundImage: `url(${BUILTIN_PET.atlas})` }} /> : catalog ? <img className="pet-style-art" src={catalog.preview} alt="" /> : <span className="pet-style-art" />}
             <span className="pet-style-name">{entry.name[locale === 'zh-CN' ? 'zh' : 'en']}<span className="pet-style-check" aria-hidden="true">{selected === entry.id ? '✓' : ''}</span></span>
             <span className="pet-style-description">{entry.description[locale === 'zh-CN' ? 'zh' : 'en']}</span>
-            <span className="pet-style-status">{builtin ? t('Pet.builtin') : download ? t('Pet.downloading', { percent: Math.floor(download.received / Math.max(1, download.total) * 100) }) : installed ? t('Pet.installed') : t('Pet.downloadAndUse', { size: Math.ceil((catalog?.size ?? 0) / 1024) })}</span>
+            <span className="pet-style-status">{status}</span>
           </button>
-          {download && <div className="pet-style-actions"><progress value={download.received} max={download.total || 1} aria-label={t('Pet.downloadProgress')} /><button type="button" className="button ghost" onClick={() => { intent.current++; void cancelPet(entry.id).catch(() => setProblem(t('Pet.downloadFailed'))) }}>{t('Pet.cancelDownload')}</button></div>}
-          {!builtin && installed && !download && <div className="pet-style-actions">{update && <button type="button" className="button ghost" onClick={() => void choose(entry.id, true)}>{t('Pet.updateAndUse')}</button>}<button type="button" className="button ghost" onClick={() => void remove(entry.id)}>{t('Pet.remove')}</button></div>}
+          {download && !bundled && <div className="pet-style-actions"><progress value={download.received} max={download.total || 1} aria-label={t('Pet.downloadProgress')} /><button type="button" className="button ghost" onClick={() => { intent.current++; void cancelPet(entry.id).catch(() => setProblem(t('Pet.downloadFailed'))) }}>{t('Pet.cancelDownload')}</button></div>}
+          {!builtin && installed && !download && <div className="pet-style-actions">{update && <button type="button" className="button ghost" onClick={() => void choose(entry.id, true)}>{t('Pet.updateAndUse')}</button>}<button type="button" className="button ghost" onClick={() => void remove(entry.id)}>{t(bundled ? 'Pet.removeInstalled' : 'Pet.remove')}</button></div>}
         </div>
       })}
     </div>

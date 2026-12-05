@@ -10,6 +10,7 @@ import { ConversationStore } from './conversation-store'
 import { AgentProfileService } from './agent-profile-service'
 import { AgentProfileStore } from './agent-profile-store'
 import { zcode } from './agents/zcode/zcode-adapter'
+import { kimi } from './agents/kimi/kimi-adapter'
 import { dsh } from './agents/dsh/dsh-adapter'
 import { antigravity } from './agents/antigravity/antigravity-adapter'
 import { claudeEditDenials, claudeReadRules } from './agents/claude/claude-command'
@@ -1531,6 +1532,40 @@ describe('ConversationService', () => {
     const created = await service.create('cursor', [], false, { deferStart: true })
     expect(created).toMatchObject({ agent: 'cursor', sessionId: null })
     expect(daemon.spawns).toHaveLength(0)
+  })
+
+  it('groups ordinary Kimi Code scratch chats by directory and preserves project and isolated run paths', async () => {
+    const options = { deferStart: true }
+    const [first, second] = await Promise.all([service.create('kimi', [], false, options), service.create('kimi', [], false, options)])
+    expect(first.id).not.toBe(second.id)
+    expect(second.workspacePath).toBe(first.workspacePath)
+    expect(path.basename(first.workspacePath)).toBe('Antumi 临时聊天')
+    const artifact = path.join(first.workspacePath, 'note.txt')
+    writeFileSync(artifact, 'shared')
+    const project = await service.create('kimi', [root], false, options)
+    expect(project.workspacePath).toBe(realpathSync(root))
+    const isolated = await service.create('kimi', [], false, options, { id: randomUUID(), title: 'run' })
+    expect(isolated.workspacePath).toBe(path.join(root, 'sessions', isolated.id, 'workspace'))
+    await service.delete(first.id)
+    expect(existsSync(artifact)).toBe(true)
+    expect(service.get(second.id).workspacePath).toBe(second.workspacePath)
+  })
+
+  it('prepares the saved scratch directory after restart, including deferred chats from older versions', async () => {
+    const options = { deferStart: true, deferWorkspace: true }
+    const current = await service.create('kimi', [], false, options)
+    const legacy = await service.create('kimi', [], false, options)
+    const legacyPath = path.join(root, 'sessions', legacy.id, 'workspace')
+    store.moveWorkspace(legacy.id, legacyPath, [])
+    service = serve()
+    // Stop at the CLI launch boundary; preparation must already have committed the right cwd.
+    const prepare = vi.spyOn(kimi.launch!, 'prepare').mockRejectedValue(new Error('CLI unavailable'))
+    for (const [id, expected] of [[current.id, current.workspacePath], [legacy.id, legacyPath]] as const) {
+      await expect(service.continue(id)).rejects.toThrow('CLI unavailable')
+      expect(prepare.mock.lastCall?.[2]?.cwd).toBe(expected)
+      expect(service.get(id).workspacePath).toBe(expected)
+      expect(existsSync(expected)).toBe(true)
+    }
   })
 
   it('starts in a persistent isolated workspace and restores its native conversation', async () => {

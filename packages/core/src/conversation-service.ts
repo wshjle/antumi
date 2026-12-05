@@ -817,7 +817,11 @@ export class ConversationService {
       ? await this.gitPreparation(resolved.projects, prepare, { requireIdle: !worktree, switchTo: worktree ? undefined : branch }) : await prepare()
     let workspace: string
     if (projects.length === 0) {
-      workspace = path.join(this.sessionsRoot, id, 'workspace')
+      const isolated = routine || discussion || squad || start.channel || start.parentId || start.investigation || start.unlisted || start.readOnly
+      const shared = isolated ? undefined : adapterOf(agent).sharedChatDirectory
+      workspace = shared
+        ? path.join(path.dirname(this.sessionsRoot), 'chat-workspaces', shared)
+        : path.join(this.sessionsRoot, id, 'workspace')
       if (!deferredWorkspace) await mkdir(workspace, { recursive: true, mode: 0o700 })
     } else {
       workspace = projects[0]!
@@ -1707,7 +1711,7 @@ export class ConversationService {
       const prepare = () => switchProjectBranch(primary, branch)
       await (this.gitPreparation ? this.gitPreparation(projects, prepare, { requireIdle: true, exceptConversationId: id, switchTo: branch }) : prepare())
     }
-    const workspace = paths[0] ?? path.join(this.sessionsRoot, id, 'workspace')
+    const workspace = paths[0] ?? current.workspacePath
     if (!paths.length) await mkdir(workspace, { recursive: true, mode: 0o700 })
     this.store.moveWorkspace(id, workspace, paths)
     if (paths[0]) this.store.setProjectGroup(id, await projectGroupPath(paths[0]) ?? null)

@@ -167,6 +167,8 @@ export interface AgentAdapter {
       tagPrefix?: string
     }
   }
+  // Ordinary chats without a project share this folder when the CLI groups sessions by cwd.
+  readonly sharedChatDirectory?: string
   readonly kind: AgentKind
   // Resolves the active backend for a new stage.
   resolveBackend?(): Promise<string | null>

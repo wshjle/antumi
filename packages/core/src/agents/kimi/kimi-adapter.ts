@@ -9,6 +9,7 @@ import { detectKimi, kimiCatalog, kimiInstallation, requireKimi } from './kimi-c
 
 export const kimi: AgentAdapter = {
   kind: 'kimi',
+  sharedChatDirectory: 'Antumi 临时聊天',
   // Its own and Claude Code's and Codex's, all of them; of the two Agent Skills folders only the first
   // that exists (skill/__init__.py in Kimi Code).
   globalSkillDirs: () => {

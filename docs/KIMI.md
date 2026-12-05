@@ -9,6 +9,10 @@ Antumi 通过官方 `kimi acp` 接入 Kimi Code CLI，复用通用 ACP driver。
 - 登录使用 `kimi login`，也可在 Kimi Code 自己的配置中设置模型服务商。Antumi 不代办登录、不读取或修改凭据；环境检查只确认 CLI 可用，登录状态由用户确认，创建会话时再由 Kimi 验证。
 - 默认数据目录是 `~/.kimi-code`，尊重 `KIMI_CODE_HOME`。
 
+## 会话项目
+
+Kimi Code 按工作目录区分项目。新建普通聊天时，主项目使用实际目录，附加项目按原有方式传给会话。无项目的新聊天共用 Antumi 数据目录下的 `chat-workspaces/Antumi 临时聊天`。这些聊天能看见同目录里的文件，聊天记录、附件和会话 ID 仍各自保存。后续添加主项目时沿用 Antumi 的会话交接流程。旧会话按已保存的目录恢复；独立工作树和需要隔离的运行保留实际工作目录。
+
 ## 权限与边界
 
 | Antumi / Kimi 名称 | ACP 模式 | 行为 |

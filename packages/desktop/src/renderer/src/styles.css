@@ -10830,8 +10830,7 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 :root[data-island='notch'] .request-popup.chat-view,
 :root[data-island='notch'] .island-activity { padding-top: var(--notch-height); }
 /* Folded: an ear each side of the notch, as tall as the notch so the island reads as part of
-   it; floating, a pill. An empty ear takes no room, so with nothing to say the island is the
-   notch and no more. */
+   it; floating, a pill. */
 .island-compact { display: flex; align-items: stretch; height: var(--notch-height); }
 button.island-compact { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: inherit; }
@@ -10845,30 +10844,27 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .island-mark { display: grid; place-items: center; flex-shrink: 0; color: var(--text-3); }
 .island-mark .agent-mark { width: 16px; height: 16px; }
 .island-badge[data-tone='accent'] { color: var(--accent); font-weight: 600; }
-/* At rest: the ant's face on one side, its mood on the other. The face is a sprite on a pixel
-   grid, kept crisp, and blinks by showing its other frame for a moment. */
-.ant-mood-mark { width: 18px; height: 18px; shape-rendering: crispEdges; }
-.ant-mood-mark[data-mood='sun'] { fill: var(--warning); }
-.ant-mood-mark[data-mood='star'] { fill: var(--accent); }
-.ant-mood-mark[data-mood='heart'] { fill: var(--ant-blush); }
-.ant-mood-mark[data-mood='sleep'] { fill: var(--text-3); }
-.ant-head-mark { width: 22px; height: 22px; shape-rendering: crispEdges; }
-.ant-head-shell { fill: var(--ant-body); }
-.ant-head-antenna { fill: var(--ant-limb); }
-.ant-head-eye { fill: var(--ant-eye); }
-.ant-head-pupil { fill: var(--ant-pupil); }
-.ant-head-eyes-open { animation: ant-head-open 4.6s steps(1) infinite; }
-.ant-head-eyes-shut { animation: ant-head-shut 4.6s steps(1) infinite; }
-@keyframes ant-head-open { 0%, 93%, 100% { opacity: 1; } 94%, 98% { opacity: 0; } }
-@keyframes ant-head-shut { 0%, 93%, 100% { opacity: 0; } 94%, 98% { opacity: 1; } }
-/* Asleep at night: the shut frame stays. */
-.ant-head-mark[data-asleep='true'] .ant-head-eyes-open, .ant-head-mark[data-asleep='true'] .ant-head-eyes-shut { animation: none; }
-.ant-head-mark[data-asleep='true'] .ant-head-eyes-open { opacity: 0; }
-.ant-head-mark[data-asleep='true'] .ant-head-eyes-shut { opacity: 1; }
-@media (prefers-reduced-motion: reduce) {
-  .ant-head-eyes-open, .ant-head-eyes-shut { animation: none; }
-  .ant-head-mark:not([data-asleep='true']) .ant-head-eyes-shut { opacity: 0; }
+.island-portrait {
+  width: 22px;
+  height: 22px;
+  background: url('./assets/island-portraits.png') top left / 200% 200% no-repeat;
+  image-rendering: pixelated;
 }
+.island-portrait[data-mood='star'] { background-position: top right; }
+.island-portrait[data-mood='heart'] { background-position: bottom left; }
+.island-portrait[data-mood='sleep'] { background-position: bottom right; }
+@media (prefers-reduced-motion: no-preference) {
+  .island-portrait[data-mood='sun'] { animation: island-blink 4.6s steps(1) infinite; }
+}
+@keyframes island-blink {
+  0%, 98%, 100% { background-position: top left; }
+  94% { background-position: bottom right; }
+}
+.island-mood-mark { width: 18px; height: 18px; shape-rendering: crispEdges; }
+.island-mood-mark[data-mood='sun'] { fill: var(--warning); }
+.island-mood-mark[data-mood='star'] { fill: var(--accent); }
+.island-mood-mark[data-mood='heart'] { fill: var(--ant-blush); }
+.island-mood-mark[data-mood='sleep'] { fill: var(--text-3); }
 /* Opening: what unfolds settles in from just above, as the window has already grown to fit it;
    folding is at once, so the island is out of the way as soon as the pointer leaves. */
 :root[data-island] .request-popup-frame[data-expanded='true'] .island > * { animation: island-unfold 160ms ease-out; }

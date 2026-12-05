@@ -17,7 +17,8 @@ import type { RequestItem } from './ChatRequestCards'
 import { ChatPaths } from './ChatToolCard'
 import { scheduleErrorToastDismiss } from './ErrorToast'
 import { AgentIcon, ChevronRightIcon, CloseIcon, DocumentIcon, HelpIcon, LockIcon, PopInIcon } from './icons'
-import { AntHead, AntMoodMark, antMood } from './AntHead'
+import { useNow } from '../usage-format'
+import { IslandMoodMark, islandMood } from './IslandMood'
 
 type StateItem = Extract<ChatItem, { kind: 'state' }>
 
@@ -125,10 +126,8 @@ export function RequestPopup() {
   useEffect(() => (error ? scheduleErrorToastDismiss(dismissError).cancel : undefined), [error])
 
   // Up once there is something to answer; once up, kept while the next chat's items load, so
-  // answering one chat does not flash the window down and up again on its way to the next. An
-  // island kept up always is up whatever it shows at a notch, where with nothing to say it is
-  // the notch and no more; floating on a display without one, it would be a stray black pill,
-  // so there it is up only with something to say.
+  // answering one chat does not flash the window down and up again on its way to the next. A
+  // floating island hides when idle; on a notched display it keeps the portrait visible.
   const frame = useRef<HTMLDivElement>(null)
   const shown = useRef(false)
   const active = entry !== undefined && conversation !== undefined && (wanted || (always && (hovered || focused)))
@@ -289,19 +288,18 @@ export function RequestPopup() {
 }
 
 // The island folded: the agents' marks on one side of the notch, and on the other what waits on
-// the user, else the replies not looked at, else how many are at work. With nothing to say it
-// is the notch's size, and shows as nothing until pointed at.
+// the user, else the replies not looked at, else how many are at work.
 function Compact({ waiting, activity, agents }: { waiting: number; activity: readonly ActivityEntry[]; agents: readonly AgentKind[] }) {
   const notch = useGeometry((s) => s.notch)
   const replied = activity.filter((entry) => entry.state === 'replied').length
   const running = activity.length - replied
-  // At rest the ant keeps the notch company, with a mood that turns with the hour.
   const idle = waiting === 0 && activity.length === 0
-  const mood = antMood(new Date().getHours())
+  const now = useNow(60_000)
+  const mood = islandMood(new Date(now).getHours())
   const ears = <>
       <span className="island-ear island-ear-leading">
         {idle
-          ? <AntHead asleep={mood === 'sleep'} />
+          ? <span className="island-portrait" data-mood={mood} aria-hidden="true" />
           : agents.map((agent) => <span key={agent} className="island-mark" role="img" aria-label={agentLabel(agent)}><AgentIcon agent={agent} /></span>)}
       </span>
       {notch && <span className="island-notch" aria-hidden="true" />}
@@ -312,7 +310,7 @@ function Compact({ waiting, activity, agents }: { waiting: number; activity: rea
             ? <span className="island-badge" data-tone="accent">{t('RequestPopup.newReplies', { count: replied })}</span>
             : running > 0
               ? <span className="island-badge">{t('RequestPopup.agentsWorking', { count: running })}</span>
-              : idle && <AntMoodMark mood={mood} />}
+              : idle && <IslandMoodMark mood={mood} />}
       </span>
   </>
   return idle

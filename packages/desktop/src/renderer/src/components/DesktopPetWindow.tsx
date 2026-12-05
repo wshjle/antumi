@@ -144,6 +144,8 @@ export function DesktopPetWindow() {
   const [facing, setFacing] = useState<1 | -1>(1)
   const [look, setLook] = useState({ x: 0, y: 0 })
   const [ambientPose, setAmbientPose] = useState<'idle' | 'sit' | 'nap'>('idle')
+  const [finishedIdleShow, setFinishedIdleShow] = useState(false)
+  const finishIdleShow = useCallback(() => setFinishedIdleShow(true), [])
   const [oneShotPose, setOneShotPose] = useState<'jumping' | 'waving' | null>(null)
 
   const trackerRef = useRef<PetEventTracker | null>(null)
@@ -231,14 +233,17 @@ export function DesktopPetWindow() {
   // Gentle idle sit/nap rhythm (paused under DND or reduced motion).
   useEffect(() => {
     if (summary.state !== 'idle' || dragging || menuOpen || hudMode !== 'closed') {
+      setFinishedIdleShow(false)
       setAmbientPose('idle')
       return
     }
     if (petDnd) {
+      setFinishedIdleShow(false)
       setAmbientPose('sit')
       return
     }
-    if (reduced) {
+    // A standing show needs longer than the usual 18–50 seconds before sitting.
+    if (reduced || (skin.hasIdleShows && !finishedIdleShow)) {
       setAmbientPose('idle')
       return
     }
@@ -246,11 +251,13 @@ export function DesktopPetWindow() {
     const napDelay = petLevel === 'quiet' ? 45_000 : petLevel === 'lively' ? 120_000 : 80_000
     const sitTimer = setTimeout(() => setAmbientPose('sit'), sitDelay)
     const napTimer = setTimeout(() => setAmbientPose('nap'), napDelay)
+    const wakeTimer = skin.hasIdleShows ? setTimeout(() => setFinishedIdleShow(false), napDelay + sitDelay) : undefined
     return () => {
       clearTimeout(sitTimer)
       clearTimeout(napTimer)
+      clearTimeout(wakeTimer)
     }
-  }, [summary.state, dragging, menuOpen, hudMode, petDnd, petLevel, reduced])
+  }, [summary.state, dragging, menuOpen, hudMode, petDnd, petLevel, reduced, skin.hasIdleShows, finishedIdleShow])
 
   const miniEdge = resolveEffectiveMiniEdge(geometry, petMiniEdge)
   const overlayKind: PetOverlayKind = dragging
@@ -605,6 +612,23 @@ export function DesktopPetWindow() {
   const petTop = geometry?.petTop ?? 32
   const windowWidth = geometry?.windowWidth ?? petSize + 56
   const windowHeight = geometry?.windowHeight ?? petSize + 48
+  // Wait for the host's actual bounds when expanding or collapsing the edge window.
+  const dockedEdge = !dragging && !geometry?.peekExpanded ? geometry?.miniEdge : null
+  const grip = dockedEdge ? skin.edgeGrip : undefined
+  const spriteStyle: CSSProperties = { opacity: petOpacity / 100 }
+  if (dockedEdge && (grip || !skin.head)) {
+    const size = grip ? petSize : Math.min(windowWidth, petSize)
+    let left = (windowWidth - size) / 2
+    // Place the painted fingertips on the screen boundary at the normal sprite scale.
+    if (grip) left = dockedEdge === 'left' ? -grip.x : windowWidth - size + grip.x
+    spriteStyle.position = 'absolute'
+    spriteStyle.left = left - petLeft
+    spriteStyle.bottom = 0
+    spriteStyle.width = size
+    spriteStyle.height = size
+    spriteStyle.transform = dockedEdge === 'right' ? 'scaleX(-1)' : 'none'
+    if (grip) spriteStyle.transitionProperty = 'opacity'
+  }
   const overlaySide = geometry?.overlaySide ?? 'top'
   const overlayAlign = geometry?.overlayAlign ?? 'center'
   const availableOverlayHeight = Math.max(
@@ -646,8 +670,9 @@ export function DesktopPetWindow() {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handlePetClick() }
         }}
       >
-        <div className="desktop-pet-sprite-wrap" style={{ opacity: petOpacity / 100 }}>
-          {skin.render({ pose, walking: false, lookX: look.x, lookY: look.y, reduced })}
+        <div className="desktop-pet-sprite-wrap" style={spriteStyle}>
+          {grip ? grip.render() : skin.render({ pose, walking: false, lookX: look.x, lookY: look.y, reduced,
+            allowIdleShow: !petDnd && !menuOpen && hudMode === 'closed' && !finishedIdleShow, onIdleShowEnd: finishIdleShow })}
         </div>
         <PetStatusBadge summary={summary} dnd={petDnd} reduced={reduced} />
         {miniEdge && peekExpanded && !dragging && (

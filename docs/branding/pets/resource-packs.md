@@ -31,7 +31,9 @@ pets/
 
 下载文件先在内存中受限读取，校验后写入暂存目录，最后原子切换安装记录。下载、校验或写入失败时不替换旧安装；重试不会沿用半包。同一宠物的重复请求共用正在进行的安装。
 
-下载只接受目录中 `flyhero/antumi-pets` 的 HTTPS Release URL。ZIP 最多 4 MiB，且根目录只能有 manifest 和三张规定尺寸的 WebP；不接受 JS、目录、重复文件、符号链接或越界路径。每张图片最多 2 MiB，先核对摘要和 WebP 尺寸再交给 renderer。小预览尺寸也受限。
+下载只接受目录中 `flyhero/antumi-pets` 的 HTTPS Release URL。ZIP 最多 4 MiB，根目录包含 manifest、三张必需图集及清单声明的可选打字或闲置图集。每张图片最多 2 MiB，先核对摘要和 WebP 尺寸再交给 renderer。小预览尺寸也受限。
+
+可选的 `rest.webp` 以 256 × 256 为一格，按行排列。`rig.rest` 指定 `columns`、`rows`、站姿 `idle`、坐姿 `sit` 和表演列表 `performances`。每段动作有从 0 起算的 `start`、帧数 `frames` 和每帧毫秒数 `frameMs`。呼吸动作可用 `eyeOffsets` 指定每帧相对静姿的眼部偏移 [x, y]。增加表演时，将完整帧放入图集，并向列表追加相应片段。
 
 ## 使用与内存
 

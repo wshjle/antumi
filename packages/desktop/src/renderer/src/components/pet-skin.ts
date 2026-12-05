@@ -21,6 +21,9 @@ export type PetSkinProps = {
   lookY: number
   // The system asked for less motion: hold a still frame of the pose.
   reduced: boolean
+  paused?: boolean
+  allowIdleShow?: boolean
+  onIdleShowEnd?: () => void
 }
 
 // A look for the pet: the built-in ant now, a Codex-format spritesheet later. Drawn facing right
@@ -29,6 +32,9 @@ export type PetSkin = {
   id: string
   width: number
   height: number
+  sitOffsetRatio?: number
+  hasIdleShows?: boolean
+  edgeGrip?: { x: number; render(): ReactNode }
   head?: PetHead
   gazeOrigin?: Spot
   render(props: PetSkinProps): ReactNode

@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type 
 import { useBackgroundRest } from '../background-rest'
 import { t } from '../i18n'
 import { petBits, type PetBit } from '../pet-bits'
+import { petRestOffsetRatio } from '../pet-art-layout'
 import { freshMemory, pickBit, remember, restMs, type Context, type Mood, type PetLevel, type Urge } from '../pet-brain'
 import { petGait } from '../pet-gait'
 import { planFlight } from '../pet-flight'
@@ -116,7 +117,7 @@ export function PetStage({
     let relocation: Relocation | null = null
     let previousMood = latest.current.mood
     let previousMessage = latest.current.message?.key
-    const bits = petBits()
+    const bits = petBits().filter((bit) => bit.id !== 'peek' || skin.head)
     const live = new Set<Animation>()
     const waits = new Set<Waiter>()
     let memory = freshMemory()
@@ -129,10 +130,11 @@ export function PetStage({
     let pointerBehindSince: number | null = null
     let nextPointerTurnAt = 0
     const lookAt = (next: Spot) => { scriptedLook = next; if (!trackingPointer) setLook(next) }
+    const restOffset = () => skin.height * petRestOffsetRatio(currentPose, skin.sitOffsetRatio)
     const pointerNearby = (at: Spot) => {
       const center = surface.kind === 'wall'
         ? { x: at.x + skin.height / 2 * surface.inward, y: at.y }
-        : { x: at.x, y: at.y - skin.height / 2 + (currentPose === 'sit' || currentPose === 'nap' ? skin.height * .22 : 0) }
+        : { x: at.x, y: at.y - skin.height / 2 + restOffset() }
       return pointer !== null && petPointerNear(pointer, center, skin.width, trackingPointer)
     }
     const stopGaze = (restore = false) => {
@@ -148,7 +150,7 @@ export function PetStage({
         const matrix = new DOMMatrix(getComputedStyle(walker).transform)
         if (!pointerNearby({ x: matrix.e, y: matrix.f })) { stopGaze(true); return }
         const origin = skin.gazeOrigin ?? { x: skin.width / 2, y: skin.height * .35 }
-        const shifted = currentPose === 'sit' ? { x: origin.x, y: origin.y + skin.height * .22 } : origin
+        const shifted = currentPose === 'sit' ? { x: origin.x, y: origin.y + restOffset() } : origin
         const next = petPointerLook(pointer, matrix, shifted, skin.width, skin.height, face)
         setLook((before) => Math.abs(before.x - next.x) + Math.abs(before.y - next.y) > .003 ? next : before)
         considerPointerTurn(pointer, matrix, now)
@@ -175,7 +177,10 @@ export function PetStage({
       latest.current.onSpotChange?.(pos)
     }
     const guard = (expected: number) => { if (!alive || gen !== expected) throw new Interrupted() }
-    const body = (at: Spot): Rect => ({ left: at.x - skin.width / 2, right: at.x + skin.width / 2, top: at.y - skin.height, bottom: at.y + (currentPose === 'sit' || currentPose === 'nap' ? skin.height * .22 : 0) })
+    const body = (at: Spot): Rect => ({
+      left: at.x - skin.width / 2, right: at.x + skin.width / 2,
+      top: at.y - skin.height + Math.min(0, restOffset()), bottom: at.y + Math.max(0, restOffset())
+    })
     const occupied = (at: Spot): Rect | null => {
       if (!peeking) return body(at)
       if (currentPose === 'peek') return visiblePeekHead(peeking.plan, at)
@@ -189,7 +194,8 @@ export function PetStage({
     }
     const fit = (at: Spot): Spot => {
       const b = bounds()
-      return { x: clamp(at.x, skin.width / 2 + 4, b.right - skin.width / 2 - 4), y: clamp(at.y, skin.height + 4, b.bottom - (currentPose === 'sit' || currentPose === 'nap' ? skin.height * .22 : 0) - 4) }
+      const offset = restOffset()
+      return { x: clamp(at.x, skin.width / 2 + 4, b.right - skin.width / 2 - 4), y: clamp(at.y, skin.height - Math.min(0, offset) + 4, b.bottom - Math.max(0, offset) - 4) }
     }
     const perches = () => {
       const sources: PerchSource[] = []
@@ -743,7 +749,7 @@ export function PetStage({
     <div ref={stageRef} className="pet-stage" data-hidden={hidden ?? undefined} data-paused={hidden !== null || undefined}>
       <div className="pet-clip" style={clipStyle}>
         <div ref={walkerRef} className="pet-walker" role="button" tabIndex={hidden ? -1 : 0} aria-label={t('Pet.ariaName')} style={{ width: skin.width, height: skin.height, marginLeft: -skin.width / 2, marginTop: -skin.height }} data-dragging={dragging || undefined}>
-          <div ref={facingRef} className="pet-facing" style={opacity < 100 ? { opacity: opacity / 100 } : undefined}>{skin.render({ pose, walking, lookX: look.x, lookY: look.y, reduced })}</div>
+          <div ref={facingRef} className="pet-facing" style={opacity < 100 ? { opacity: opacity / 100 } : undefined}>{skin.render({ pose, walking, lookX: look.x, lookY: look.y, reduced, paused: hidden !== null, allowIdleShow: !overlayOpen && !dnd })}</div>
           <div ref={turnRef} className="pet-turn" aria-hidden="true" />
           {statusBadge}
         </div>

@@ -62,8 +62,9 @@ function resources(rpc: RpcConnection): PetResourceCache {
       const { manifest, assets } = await rpc.call('pets.read', { id })
       const url = (base64: string) => URL.createObjectURL(new Blob([base64ToBytes(base64)], { type: 'image/webp' }))
       return { manifest, atlas: url(assets['poses.webp']), walk: url(assets['walk.webp']), texture: url(assets['face.webp']),
+        rest: assets['rest.webp'] ? url(assets['rest.webp']) : undefined,
         ...(manifest.rig.typing && assets['typing.webp'] && assets['typing-base.webp'] ? { typing: { image: url(assets['typing.webp']), base: url(assets['typing-base.webp']) } } : {}) }
-    }, (resource) => { for (const url of [resource.atlas, resource.walk, resource.texture, ...(resource.typing ? [resource.typing.image, resource.typing.base] : [])]) URL.revokeObjectURL(url) })
+    }, (resource) => { for (const url of [resource.atlas, resource.walk, resource.texture, resource.rest, resource.typing?.image, resource.typing?.base]) if (url) URL.revokeObjectURL(url) })
     caches.set(rpc, cache)
   }
   return cache

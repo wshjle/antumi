@@ -3,7 +3,7 @@ import { fromBuffer } from 'yauzl'
 import { PET_FILES, PET_TYPING_FILES, petAssetFiles, PetManifest, type PetCatalogEntry } from '@antumi/protocol'
 
 export const MAX_PET_PACKAGE_BYTES = 4 * 1024 * 1024
-const FILES = ['manifest.json', ...PET_FILES, ...PET_TYPING_FILES]
+const FILES = ['manifest.json', ...PET_FILES, ...PET_TYPING_FILES, 'rest.webp']
 export const petDigest = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex')
 
 export function webpSize(data: Buffer): { width: number; height: number } {
@@ -27,6 +27,10 @@ export function validatePetFiles(manifest: PetManifest, files: ReadonlyMap<strin
     const data = files.get(name), expected = manifest.assets[name]
     if (!data || !expected || data.length !== expected.size || petDigest(data) !== expected.sha256) throw new Error('Pet asset checksum mismatch')
     const { width, height } = webpSize(data)
+    if (name === 'rest.webp' && manifest.rig.rest) {
+      if (width !== manifest.rig.rest.columns * 256 || height !== manifest.rig.rest.rows * 256) throw new Error('Pet rest atlas dimensions do not match its rig')
+      continue
+    }
     const [w, h] = name === 'poses.webp' ? [1024, 1024] : name === 'walk.webp' ? [1024, 768] : name === 'face.webp' ? [288, 80] : [512, 512]
     if (width !== w || height !== h) throw new Error('Pet atlas dimensions do not match format 1')
   }

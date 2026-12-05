@@ -121,7 +121,7 @@ export function PetPlayground() {
 
         <h2>段子</h2>
         <div className="pg-buttons">
-          {BITS.map((bit) => <button key={bit} type="button" className="button" onClick={() => stage.current?.play(bit)}>{bit}</button>)}
+          {BITS.filter((bit) => bit !== 'peek' || skin.head).map((bit) => <button key={bit} type="button" className="button" onClick={() => stage.current?.play(bit)}>{bit}</button>)}
         </div>
 
         <h2>说话</h2>

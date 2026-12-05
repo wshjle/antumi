@@ -1,7 +1,9 @@
 import { useEffect, useMemo, type CSSProperties } from 'react'
+import { PetRestFrames } from './PetRestFrames'
+import type { StandingClock } from '../pet-rest-playback'
 import { BUILTIN_PET, usePetResource } from '../pet-library'
 import type { PetResource } from '../pet-resource-cache'
-import { PET_FRAME_SIZE, petWalkLayout } from '../pet-art-layout'
+import { PET_FRAME_SIZE, petRestOffsetRatio, petSitOffsetRatio, petWalkLayout } from '../pet-art-layout'
 import { petGait } from '../pet-gait'
 import { petFace } from '../pet-face'
 import { usePetEyeTracking } from '../preferences'
@@ -16,11 +18,13 @@ const FRAME: Record<PetPose, number> = {
   jumping: 6, sit: 7, nap: 8, hang: 9, peek: 0, sprint: 11
 }
 
-export function PetSprite({ resource = BUILTIN_PET, pose, walking, lookX, lookY, reduced, size = 80 }: PetSkinProps & { resource?: PetResource; size?: number }) {
+export function PetSprite({ resource = BUILTIN_PET, pose: requestedPose, walking, lookX, lookY, reduced, paused = false, allowIdleShow = true, onIdleShowEnd, size = 80 }: PetSkinProps & { resource?: PetResource; size?: number }) {
   const { manifest, atlas, walk } = resource
   const { rig, id: style } = manifest
+  const pose = requestedPose === 'peek' && rig.peekMode === 'whole' ? 'idle' : requestedPose
   const whole = rig.frameMode === 'whole'
   const eyeTracking = usePetEyeTracking(style, manifest.eyeTrackingByDefault)
+  const standingClock = useMemo<StandingClock>(() => ({}), [resource])
   useEffect(() => {
     if (reduced) return
     const image = new Image(); image.src = walk
@@ -38,7 +42,8 @@ export function PetSprite({ resource = BUILTIN_PET, pose, walking, lookX, lookY,
   const frame = FRAME[pose]
   const work = pose === 'running' && !walking && rig.typing && resource.typing ? <PetWorkstation images={resource.typing} rig={rig.typing} /> : null
   const face = whole && walking ? undefined : petFace(rig, pose, walking)
-  const splitHead = face && (!whole || pose === 'peek')
+  const restPose = !reduced && !walking && resource.rest && rig.rest && (requestedPose === 'idle' || requestedPose === 'sit') ? requestedPose : undefined
+  const splitHead = !restPose && face && (!whole || pose === 'peek')
   const neck = face?.neck ?? rig.layout.idleNeck
   const lean = Math.max(-2.5, Math.min(2.5, lookX - lookY * 2))
   // Keep the whole join fixed, including arms crossing it; a rotated crop opens a wedge there.
@@ -49,7 +54,8 @@ export function PetSprite({ resource = BUILTIN_PET, pose, walking, lookX, lookY,
     backgroundPosition: walking ? '0% 0%' : `${(frame % 4) * 100 / 3}% ${Math.floor(frame / 4) * 100 / 3}%`,
     transform: walking ? registration['--pet-step-0'] : undefined
   }
-  const timing: CSSProperties & { '--pet-stride-duration': string; '--pet-neck': string; '--pet-neck-x': string; '--pet-arm-edge': string } = {
+  const timing: CSSProperties & { '--pet-stride-duration': string; '--pet-neck': string; '--pet-neck-x': string; '--pet-arm-edge': string; '--pet-rest-offset': string } = {
+    '--pet-rest-offset': `${petRestOffsetRatio(pose, petSitOffsetRatio(rig.layout)) * 100}%`,
     '--pet-arm-edge': `${rig.armEdge}%`,
     '--pet-stride-duration': `${petGait(size, pose === 'sprint').cycleMs}ms`,
     '--pet-neck': `${neck.y / PET_FRAME_SIZE * 100}%`,
@@ -61,9 +67,11 @@ export function PetSprite({ resource = BUILTIN_PET, pose, walking, lookX, lookY,
     {eyes}
   </span> : eyes
   const body = <span className="pet-art-body"><span className="pet-art-frame" style={sprite} /></span>
+  const rest = restPose && rig.rest && resource.rest && <PetRestFrames key={restPose} rig={rig.rest} image={resource.rest} pose={restPose} clock={standingClock}
+    paused={paused} allowShow={allowIdleShow} onShowEnd={onIdleShowEnd}>{eyes}</PetRestFrames>
   return (
     <span className="pet-art" style={timing} data-style={style} data-pose={pose} data-working={work ? true : undefined} data-walking={walking || undefined} data-rigged={splitHead || undefined} data-reduced={reduced || undefined} aria-hidden="true">
-      {work ?? <>{body}{head}</>}
+      {work ?? rest ?? <>{body}{head}</>}
     </span>
   )
 }
@@ -74,8 +82,16 @@ export function petSkin(resource: PetResource, size: number): PetSkin {
   const eyes = rig.faces.idle.eyes ?? []
   return {
     id, width: size, height: size,
+    sitOffsetRatio: petSitOffsetRatio(rig.layout),
+    hasIdleShows: Boolean(resource.rest && rig.rest?.performances.length),
+    edgeGrip: rig.layout.edgeGripX === undefined ? undefined : {
+      x: rig.layout.edgeGripX * scale,
+      render: () => <span className="pet-art" data-style={id} data-pose="edge-grip" aria-hidden="true">
+        <span className="pet-art-frame" style={{ backgroundImage: `url(${resource.atlas})`, backgroundPosition: `${200 / 3}% ${200 / 3}%` }} />
+      </span>
+    },
     gazeOrigin: eyes.length ? { x: eyes.reduce((sum, eye) => sum + eye.x, 0) / eyes.length * scale, y: eyes.reduce((sum, eye) => sum + eye.y, 0) / eyes.length * scale } : undefined,
-    head: { bounds: { left: head.left * scale, top: head.top * scale, right: head.right * scale, bottom: head.bottom * scale }, neck: { x: idleNeck.x * scale, y: idleNeck.y * scale } },
+    head: rig.peekMode === 'whole' ? undefined : { bounds: { left: head.left * scale, top: head.top * scale, right: head.right * scale, bottom: head.bottom * scale }, neck: { x: idleNeck.x * scale, y: idleNeck.y * scale } },
     render: (props) => <PetSprite {...props} resource={resource} size={size} />
   }
 }

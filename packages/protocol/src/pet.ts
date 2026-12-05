@@ -31,11 +31,25 @@ export const PetTyping = z.object({
   near: TypingArm, far: TypingArm
 })
 export type PetTyping = z.infer<typeof PetTyping>
+const RestClip = z.object({
+  start: z.number().int().nonnegative(), frames: z.number().int().min(1).max(256),
+  frameMs: z.number().int().min(40).max(1000),
+  eyeOffsets: z.array(z.tuple([z.number().min(-32).max(32), z.number().min(-32).max(32)])).max(256).optional()
+}).refine((clip) => !clip.eyeOffsets || clip.eyeOffsets.length === clip.frames)
+const RestGrid = z.number().int().min(1).max(16)
+export const PetRest = z.object({
+  columns: RestGrid, rows: RestGrid, idle: RestClip, sit: RestClip,
+  performances: z.array(RestClip).max(32)
+}).refine((rest) => [rest.idle, rest.sit, ...rest.performances].every((clip) => clip.start + clip.frames <= rest.columns * rest.rows))
+export type PetRest = z.infer<typeof PetRest>
 export const PetRig = z.object({
+  rest: PetRest.optional(),
   frameMode: z.enum(['rigged', 'whole']).optional(),
+  peekMode: z.enum(['head', 'whole']).optional(),
   layout: z.object({
+    edgeGripX: Coordinate.optional(),
     head: z.object({ left: Coordinate, top: Coordinate, right: Coordinate, bottom: Coordinate }),
-    idleNeck: Point, idleFloor: Coordinate, walkFloor: Coordinate,
+    idleNeck: Point, idleFloor: Coordinate, walkFloor: Coordinate, sitFloor: Coordinate.optional(),
     walkNecks: z.array(Point).length(12)
   }).refine((v) => v.idleFloor > v.idleNeck.y && v.walkNecks.every((p) => p.y < v.walkFloor) && v.head.left < v.head.right && v.head.top < v.head.bottom),
   faces: z.object({ idle: Face, waiting: Face.optional(), running: Face.optional(), review: Face.optional(), failed: Face.optional(), waving: Face.optional(), jumping: Face.optional(), sit: Face.optional(), nap: Face.optional(), hang: Face.optional(), peek: Face.optional(), sprint: Face.optional() }),
@@ -52,16 +66,22 @@ export const PET_FILES = ['poses.webp', 'walk.webp', 'face.webp'] as const
 export const PET_TYPING_FILES = ['typing.webp', 'typing-base.webp'] as const
 export const PetManifest = PetMetadata.extend({ format: z.literal(1), rig: PetRig, assets: z.object({
   'poses.webp': Asset, 'walk.webp': Asset, 'face.webp': Asset,
-  'typing.webp': Asset.optional(), 'typing-base.webp': Asset.optional()
+  'typing.webp': Asset.optional(), 'typing-base.webp': Asset.optional(), 'rest.webp': Asset.optional()
 }) }).superRefine((manifest, ctx) => {
+  if (Boolean(manifest.rig.rest) !== Boolean(manifest.assets['rest.webp'])) {
+    ctx.addIssue({ code: 'custom', message: 'Rest animations require a rig and atlas' })
+  }
   const typing = Boolean(manifest.rig.typing)
   if (Boolean(manifest.assets['typing.webp']) !== typing || Boolean(manifest.assets['typing-base.webp']) !== typing) {
     ctx.addIssue({ code: 'custom', message: 'Typing requires its rig and both image assets' })
   }
 })
 export type PetManifest = z.infer<typeof PetManifest>
-export function petAssetFiles(manifest: PetManifest): Array<typeof PET_FILES[number] | typeof PET_TYPING_FILES[number]> {
-  return manifest.rig.typing ? [...PET_FILES, ...PET_TYPING_FILES] : [...PET_FILES]
+export function petAssetFiles(manifest: PetManifest): Array<keyof PetManifest['assets']> {
+  const files: Array<keyof PetManifest['assets']> = [...PET_FILES]
+  if (manifest.rig.typing) files.push(...PET_TYPING_FILES)
+  if (manifest.rig.rest) files.push('rest.webp')
+  return files
 }
 export const PetCatalogEntry = PetMetadata.extend({
   size: z.number().int().positive().max(4 * 1024 * 1024), sha256: Digest,
@@ -77,7 +97,10 @@ export const PetLibraryState = z.object({
 })
 export type PetLibraryState = z.infer<typeof PetLibraryState>
 export const PetAssetData = z.string().max(3 * 1024 * 1024).regex(/^[A-Za-z0-9+/]+=*$/)
-export const PetResourceData = z.object({ manifest: PetManifest, assets: z.object({ 'poses.webp': PetAssetData, 'walk.webp': PetAssetData, 'face.webp': PetAssetData, 'typing.webp': PetAssetData.optional(), 'typing-base.webp': PetAssetData.optional() }) }).superRefine((resource, ctx) => {
+export const PetResourceData = z.object({ manifest: PetManifest, assets: z.object({ 'poses.webp': PetAssetData, 'walk.webp': PetAssetData, 'face.webp': PetAssetData, 'typing.webp': PetAssetData.optional(), 'typing-base.webp': PetAssetData.optional(), 'rest.webp': PetAssetData.optional() }) }).superRefine((resource, ctx) => {
+  if (Boolean(resource.manifest.rig.rest) !== Boolean(resource.assets['rest.webp'])) {
+    ctx.addIssue({ code: 'custom', message: 'Missing or undeclared rest animation data' })
+  }
   const typing = Boolean(resource.manifest.rig.typing)
   if (Boolean(resource.assets['typing.webp']) !== typing || Boolean(resource.assets['typing-base.webp']) !== typing) {
     ctx.addIssue({ code: 'custom', message: 'Typing resource data requires both image assets' })

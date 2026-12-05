@@ -1,6 +1,16 @@
 import type { Spot } from './pet-path'
+import type { PetPose } from '@antumi/protocol'
 
 export const PET_FRAME_SIZE = 256
+
+export function petSitOffsetRatio(layout: { idleFloor: number; sitFloor?: number }) {
+  return layout.sitFloor === undefined ? .22 : (layout.idleFloor - layout.sitFloor) / PET_FRAME_SIZE
+}
+
+export function petRestOffsetRatio(pose: PetPose, sitOffsetRatio = .22) {
+  if (pose === 'sit') return sitOffsetRatio
+  return pose === 'nap' ? .22 : 0
+}
 
 // Landmarks in one atlas cell; antenna tips and bent knees do not define body scale.
 export const PET_ART_LAYOUT = {

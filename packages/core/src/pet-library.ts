@@ -113,6 +113,7 @@ export class PetLibrary {
       'poses.webp': files.get('poses.webp')?.toString('base64') ?? '',
       'walk.webp': files.get('walk.webp')?.toString('base64') ?? '',
       'face.webp': files.get('face.webp')?.toString('base64') ?? '',
+      'rest.webp': files.get('rest.webp')?.toString('base64'),
       ...(manifest.rig.typing ? { 'typing.webp': files.get('typing.webp')?.toString('base64') ?? '', 'typing-base.webp': files.get('typing-base.webp')?.toString('base64') ?? '' } : {})
     } }
   }

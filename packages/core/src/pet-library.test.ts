@@ -55,6 +55,17 @@ describe('downloadable pet packages', () => {
     await offline.close()
   })
 
+  it('installs and reads the local Lin Siyu pack with both breathing loops and its idle show', async () => {
+    const local = new PetLibrary(root, { developmentDirectory: path.resolve(import.meta.dirname, '../../../community/pets/sumi') })
+    await local.load(); await local.list(true); await local.install('sumi')
+    const resource = await local.read('sumi')
+    expect(resource.manifest.rig.rest).toMatchObject({
+      idle: { frames: 40, frameMs: 80 }, sit: { frames: 40, frameMs: 80 }, performances: [{ frames: 80, frameMs: 80 }]
+    })
+    expect(webpSize(Buffer.from(resource.assets['rest.webp'] ?? '', 'base64'))).toEqual({ width: 2560, height: 4096 })
+    await local.close()
+  })
+
   it('rejects changed packages and preserves the previously installed pet', async () => {
     await library.install('moss')
     const newer = { ...entry, version: '1.0.1' }

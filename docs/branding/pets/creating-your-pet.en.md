@@ -15,6 +15,7 @@ Use static WebP images with transparent backgrounds, not animated images. Keep t
 | `poses.webp` | 1024 × 1024 | 4 columns × 4 rows, 256 × 256 per cell; layout below |
 | `walk.webp` | 1024 × 768 | 4 columns × 3 rows, 12 continuous walking frames in row order, 256 × 256 per cell |
 | `face.webp` | 288 × 80 | 3 columns × 1 row, 96 × 80 per column; facial material to fill behind animated eyes |
+| Optional `rest.webp` | 256 × 256 per cell | Standing and seated loops and idle performances in row order, paired with `rig.rest` |
 | `preview.png` | Recommended 136 × 136 | Small Settings preview; embedded in the catalog at build time, excluded from the ZIP |
 
 Arrange `poses.webp` from left to right, top to bottom:
@@ -23,12 +24,12 @@ Arrange `poses.webp` from left to right, top to bottom:
 |---|---|---|---|---|
 | 1 | Idle | Waiting | Working (running) | Review |
 | 2 | Sad (failed) | Waving | Jumping | Sitting (sit) |
-| 3 | Napping (nap) | Hanging (hang) | Reserved | Sprinting (sprint) |
+| 3 | Napping (nap) | Hanging (hang) | Optional edge grip | Sprinting (sprint) |
 | 4 | Legacy walk 1 | Legacy walk 2 | Legacy walk 3 | Legacy walk 4 |
 
-Walking currently uses the separate `walk.webp`; peeking reuses the idle head. Follow the reference resource layout for the reserved and legacy cells.
+Walking currently uses the separate `walk.webp`; peeking reuses the idle head. For a dedicated desktop edge pose, draw the character gripping the left edge and leaning right in row 3, column 3. Set `layout.edgeGripX` to the x coordinate that touches the screen boundary in the 256px cell. The desktop window displays this frame at the regular pet size and mirrors it on the right. Omitting the coordinate keeps the existing edge behavior.
 
-Set `"frameMode": "whole"` in `rig.json` to play each walking frame with its own head and body. Only peeking crops the idle head. To use the original eyes by default, set `eyeTrackingByDefault` to `false` in the manifest and catalog entry. Users can toggle eye tracking for each pet under **Settings → Pet → Behavior**. Whole walking frames always use their own eyes.
+Set `"frameMode": "whole"` in `rig.json` to play each walking frame with its own head and body. Peeking uses the idle head by default. Set `"peekMode": "whole"` to show the full standing pose when tucked against the desktop edge and skip head-only peeks in the app. To align the seated feet with the standing baseline, set `layout.sitFloor` to the sole’s y coordinate in the seated cell. To use the original eyes by default, set `eyeTrackingByDefault` to `false` in the manifest and catalog entry. Users can toggle eye tracking for each pet under **Settings → Pet → Behavior**. Whole walking frames always use their own eyes.
 
 The optional typing pose requires both `typing.webp` and `typing-base.webp` (512 × 512 each), together with `rig.typing`. The first shows the complete character at a computer with both hands on the keys; the second removes both arms and fills in the body and keyboard. Incomplete sets fail validation. Start with the three base images for a first pet.
 
@@ -65,7 +66,7 @@ Resource packs must meet these requirements:
 
 - Use `format: 1`. The id is at most 64 characters, starts with a lowercase letter, and contains only lowercase letters, digits, and hyphens. Choose a new id rather than replacing clay, moss, or zip. Use three numeric version components, such as `1.0.0`.
 - Supply zh and en names and descriptions, each 1–160 characters. The manifest id and version must match the catalog entry.
-- The ZIP root contains only `manifest.json`, the three base WebP images, and any fully declared optional typing images. Exclude wrapping folders, `rig.json`, previews, scripts, duplicate files, and symbolic links. The build script embeds rig data in the manifest.
+- The ZIP root contains only `manifest.json`, the three base WebP images, and any declared typing or rest images. Exclude wrapping folders, `rig.json`, previews, scripts, duplicate files, and symbolic links. The build script embeds rig data in the manifest.
 - Both the ZIP and the total extracted contents must be at most 4 MiB. Each WebP is at most 2 MiB and the manifest at most 64 KiB. Image dimensions, byte counts, and SHA-256 digests must match.
 - Catalog previews may be PNG or WebP, at most 512px on each side, with an encoded data URL no longer than 48,000 characters. The existing build script reads `preview.png`.
 

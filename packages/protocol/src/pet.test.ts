@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { PET_FILES, petAssetFiles, PetManifest, PetResourceData, PetTyping } from './pet'
+import { PET_FILES, petAssetFiles, PetManifest, PetResourceData, PetRest, PetTyping } from './pet'
 import manifest from '../../desktop/src/renderer/src/assets/pets/clay-manifest.json'
+
+it('requires declared rest images and keeps all clips and eye offsets inside their grid', () => {
+  const idle = { start: 0, frames: 2, frameMs: 80 }
+  const rest = { columns: 2, rows: 2, idle, sit: idle, performances: [{ ...idle, start: 2 }] }
+  const rig = { ...manifest.rig, rest }
+  const assets = { ...manifest.assets, 'rest.webp': manifest.assets['poses.webp'] }
+  expect(petAssetFiles(PetManifest.parse({ ...manifest, rig, assets }))).toContain('rest.webp')
+  expect(PetManifest.safeParse({ ...manifest, rig }).success).toBe(false)
+  expect(PetManifest.safeParse({ ...manifest, assets }).success).toBe(false)
+  expect(PetRest.safeParse({ ...rest, performances: [{ ...idle, start: 3 }] }).success).toBe(false)
+  expect(PetRest.safeParse({ ...rest, idle: { ...idle, eyeOffsets: [[0, 0]] } }).success).toBe(false)
+})
 
 describe('optional pet typing animation', () => {
   it('requires both images and their rig together, leaving legacy packs valid', () => {

@@ -1,7 +1,7 @@
 import type { PetManifest } from '@antumi/protocol'
 
 export type PetTypingImages = { image: string; base: string }
-export type PetResource = { manifest: PetManifest; atlas: string; walk: string; texture: string; typing?: PetTypingImages }
+export type PetResource = { manifest: PetManifest; atlas: string; walk: string; texture: string; typing?: PetTypingImages; rest?: string }
 
 // Only mounted consumers keep full atlases; settings thumbnails never acquire a resource.
 export class PetResourceCache {

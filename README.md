@@ -1,13 +1,15 @@
 <div align="center">
 
-# Antumi（安图米）
+# Antumi TOM
+
+[上游 Antumi 与同步记录](docs/UPSTREAM-SYNC.md)
 
 ### 你的 Agent，替你值班。
 
 Antumi 是一个桌面工作台：任务和 Bug 进来它先接手，同事在群里问代码它来答，额度用完换号接着跑。<br>用的还是你已经装好的 Claude Code、Codex，不用重新登录。
 
-[![Release](https://img.shields.io/github/v/release/flyhero/antumi?include_prereleases&label=release&color=blue)](https://github.com/flyhero/antumi/releases)
-[![Downloads](https://img.shields.io/github/downloads/flyhero/antumi/total?color=blue)](https://github.com/flyhero/antumi/releases)
+[![Release](https://img.shields.io/github/v/release/wshjle/antumi-tom?include_prereleases&label=release&color=blue)](https://github.com/wshjle/antumi-tom/releases)
+[![Downloads](https://img.shields.io/github/downloads/wshjle/antumi-tom/total?color=blue)](https://github.com/wshjle/antumi-tom/releases)
 ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-0078D4?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMy40IDkuOCAydjkuNUgwek0xMSAxLjggMjQgMHYxMS40SDExek0wIDEyLjVoOS44VjIyTDAgMjAuNnpNMTEgMTIuNWgxM1YyNGwtMTMtMS44eiIvPjwvc3ZnPg==)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGVsbGlwc2UgY3g9IjEyIiBjeT0iMTMiIHJ4PSI3IiByeT0iMTAiIGZpbGw9IiMxMTEiLz48ZWxsaXBzZSBjeD0iMTIiIGN5PSIxNS41IiByeD0iNC42IiByeT0iNi41IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iOS44IiBjeT0iNy4yIiByPSIxLjUiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSIxNC4yIiBjeT0iNy4yIiByPSIxLjUiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSIxMCIgY3k9IjcuNCIgcj0iLjciIGZpbGw9IiMxMTEiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjcuNCIgcj0iLjciIGZpbGw9IiMxMTEiLz48cGF0aCBkPSJNOS44IDkuNmg0LjRMMTIgMTEuNnoiIGZpbGw9IiNGN0E0MUQiLz48ZWxsaXBzZSBjeD0iOCIgY3k9IjIyLjQiIHJ4PSIzIiByeT0iMS40IiBmaWxsPSIjRjdBNDFEIi8+PGVsbGlwc2UgY3g9IjE2IiBjeT0iMjIuNCIgcng9IjMiIHJ5PSIxLjQiIGZpbGw9IiNGN0E0MUQiLz48L3N2Zz4=)
@@ -143,7 +145,7 @@ https://github.com/user-attachments/assets/74747188-10e9-4d1d-b444-86c867f25c58
 
 ## 下载
 
-安装包都在 [最新版本](https://github.com/flyhero/antumi/releases/latest) 里，macOS、Windows、Linux 都有，自带运行环境，不需要 Node。
+Apple 芯片 Mac 和 Windows x64 安装包在 [Antumi TOM Releases](https://github.com/wshjle/antumi-tom/releases)。Intel Mac、Linux 和移动端安装包可从 [Antumi 上游 Releases](https://github.com/flyhero/antumi/releases) 下载。安装包自带运行环境。
 
 <details>
 <summary><b>各系统下哪个文件，第一次打开要做什么（macOS 要先去掉隔离属性）</b></summary>
@@ -282,8 +284,9 @@ xattr -dr com.apple.quarantine /Applications/Antumi.app
 需要 Node ≥ 22.13 和 pnpm 12。
 
 ```bash
-git clone https://github.com/flyhero/antumi.git
-cd antumi
+git clone -o github https://github.com/wshjle/antumi-tom.git
+cd antumi-tom
+git remote add origin https://github.com/flyhero/antumi.git
 pnpm install
 ANTUMI_HOME=~/.antumi-demo pnpm dev
 ```

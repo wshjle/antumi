@@ -1,6 +1,6 @@
 # 发版与打包
 
-按顺序照做即可，不需要其他上下文。打包原理、签名和安装排错见 [ARCHITECTURE.md §8 打包与安装](ARCHITECTURE.md#8-打包与安装)。
+Antumi TOM 发布在 [wshjle/antumi-tom](https://github.com/wshjle/antumi-tom/releases)。上游来源和同步历史见 [上游同步记录](UPSTREAM-SYNC.md)。打包原理、签名和安装排错见 [ARCHITECTURE.md §8 打包与安装](ARCHITECTURE.md#8-打包与安装)。
 
 先分清用户要哪一种：
 
@@ -129,9 +129,9 @@ git commit -m "build: release X.Y.Z" -m "Align the application and workspace pac
 这一步会在 GitHub 上公开发布，发出去的 Release 不能覆盖。**用户明确说要推送或发布之后才做**：
 
 ```bash
-git push origin main
+git push github main
 git tag vX.Y.Z
-git push origin vX.Y.Z
+git push github vX.Y.Z
 ```
 
 标签一推送，[Release 工作流](../.github/workflows/release.yml)自动运行：

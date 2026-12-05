@@ -18,7 +18,7 @@ const Release = z.object({
 export type Release = z.infer<typeof Release>
 export type ReleaseAsset = z.infer<typeof Asset>
 
-export const RELEASES_REPO = 'wshjle/antumi'
+export const RELEASES_REPO = 'wshjle/antumi-tom'
 const NOTES_LIMIT = 20_000
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 const FIRST_CHECK = 10_000

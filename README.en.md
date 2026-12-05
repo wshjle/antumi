@@ -1,13 +1,15 @@
 <div align="center">
 
-# Antumi
+# Antumi TOM
+
+[Upstream Antumi and sync history](docs/UPSTREAM-SYNC.md)
 
 ### Your agents, on call for you.
 
 Antumi is a desktop workbench: it takes on new tasks and bugs as they come in, answers colleagues' questions about the code in team chat, and switches accounts to keep going when quota runs out.<br>It uses the Claude Code and Codex you already have installed, with no new sign-in.
 
-[![Release](https://img.shields.io/github/v/release/flyhero/antumi?include_prereleases&label=release&color=blue)](https://github.com/flyhero/antumi/releases)
-[![Downloads](https://img.shields.io/github/downloads/flyhero/antumi/total?color=blue)](https://github.com/flyhero/antumi/releases)
+[![Release](https://img.shields.io/github/v/release/wshjle/antumi-tom?include_prereleases&label=release&color=blue)](https://github.com/wshjle/antumi-tom/releases)
+[![Downloads](https://img.shields.io/github/downloads/wshjle/antumi-tom/total?color=blue)](https://github.com/wshjle/antumi-tom/releases)
 ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-0078D4?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMy40IDkuOCAydjkuNUgwek0xMSAxLjggMjQgMHYxMS40SDExek0wIDEyLjVoOS44VjIyTDAgMjAuNnpNMTEgMTIuNWgxM1YyNGwtMTMtMS44eiIvPjwvc3ZnPg==)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGVsbGlwc2UgY3g9IjEyIiBjeT0iMTMiIHJ4PSI3IiByeT0iMTAiIGZpbGw9IiMxMTEiLz48ZWxsaXBzZSBjeD0iMTIiIGN5PSIxNS41IiByeD0iNC42IiByeT0iNi41IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iOS44IiBjeT0iNy4yIiByPSIxLjUiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSIxNC4yIiBjeT0iNy4yIiByPSIxLjUiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSIxMCIgY3k9IjcuNCIgcj0iLjciIGZpbGw9IiMxMTEiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjcuNCIgcj0iLjciIGZpbGw9IiMxMTEiLz48cGF0aCBkPSJNOS44IDkuNmg0LjRMMTIgMTEuNnoiIGZpbGw9IiNGN0E0MUQiLz48ZWxsaXBzZSBjeD0iOCIgY3k9IjIyLjQiIHJ4PSIzIiByeT0iMS40IiBmaWxsPSIjRjdBNDFEIi8+PGVsbGlwc2UgY3g9IjE2IiBjeT0iMjIuNCIgcng9IjMiIHJ5PSIxLjQiIGZpbGw9IiNGN0E0MUQiLz48L3N2Zz4=)
@@ -139,7 +141,7 @@ With another account, it switches and the same conversation carries on. Without 
 
 ## Download
 
-Every installer is in the [latest release](https://github.com/flyhero/antumi/releases/latest), for macOS, Windows and Linux. Each brings its own runtime; you do not need Node.
+Apple silicon Mac and Windows x64 installers are available from [Antumi TOM Releases](https://github.com/wshjle/antumi-tom/releases). Intel Mac, Linux, and mobile installers are available from [upstream Antumi Releases](https://github.com/flyhero/antumi/releases). The installers include their runtime.
 
 <details>
 <summary><b>Which file for your system, and what to do the first time (macOS needs the quarantine attribute cleared)</b></summary>
@@ -277,8 +279,9 @@ Yes. Under Settings → Workspace → Runtime location, move the backend into a 
 You need Node ≥ 22.13 and pnpm 12.
 
 ```bash
-git clone https://github.com/flyhero/antumi.git
-cd antumi
+git clone -o github https://github.com/wshjle/antumi-tom.git
+cd antumi-tom
+git remote add origin https://github.com/flyhero/antumi.git
 pnpm install
 ANTUMI_HOME=~/.antumi-demo pnpm dev
 ```

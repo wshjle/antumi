@@ -1,5 +1,9 @@
 import { z } from 'zod'
 
+export const MIN_PET_SIZE = 60
+export const MAX_PET_SIZE = 360
+export const PetSize = z.number().int().min(MIN_PET_SIZE).max(MAX_PET_SIZE)
+
 export const PetMode = z.enum(['in-app', 'desktop', 'off'])
 export type PetMode = z.infer<typeof PetMode>
 export const PetEdge = z.enum(['left', 'right'])
@@ -10,7 +14,7 @@ export const PetSavedPosition = z.object({
 })
 export type PetSavedPosition = z.infer<typeof PetSavedPosition>
 export const PetWindowConfig = z.object({
-  mode: PetMode, size: z.number().int().min(60).max(192), rememberPosition: z.boolean(),
+  mode: PetMode, size: PetSize, rememberPosition: z.boolean(),
   savedPosition: PetSavedPosition.nullable(), edgeSnap: z.boolean(), miniEdge: PetEdge.nullable()
 })
 export type PetWindowConfig = z.infer<typeof PetWindowConfig>
@@ -37,7 +41,7 @@ export const DesktopPetAction = z.discriminatedUnion('kind', [
 export type DesktopPetAction = z.infer<typeof DesktopPetAction>
 export const DesktopPetGeometry = z.object({
   windowWidth: z.number().int().positive(), windowHeight: z.number().int().positive(),
-  petLeft: z.number().finite(), petTop: z.number().finite(), petSize: z.number().int().min(60).max(192),
+  petLeft: z.number().finite(), petTop: z.number().finite(), petSize: PetSize,
   overlaySide: z.enum(['top', 'bottom']), overlayAlign: z.enum(['left', 'right', 'center']),
   miniEdge: PetEdge.nullable(), peekExpanded: z.boolean(), displayId: z.number().int(), position: PetSavedPosition
 })

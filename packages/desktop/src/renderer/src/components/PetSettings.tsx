@@ -1,7 +1,7 @@
 import { SupportActions } from './ContactAuthor'
 import { useEffect, useId, useRef, useState } from 'react'
 import { comparePetVersions, RpcError } from '@antumi/protocol'
-import type { PetMode } from '../../../shared/desktop-pet'
+import { MAX_PET_SIZE, MIN_PET_SIZE, type PetMode } from '../../../shared/desktop-pet'
 import { canShowDesktopPet, resetDesktopPetPosition } from '../desktop-bridge'
 import { getLocale, t, useLocale } from '../i18n'
 import { BUILTIN_PET, cancelPet, installPet, refreshPets, removePet, usePetLibrary, usePetLibraryStore } from '../pet-library'
@@ -171,7 +171,7 @@ export function PetSettings() {
               onReset={() => setPreference('petSize', DEFAULT_PREFERENCES.petSize)}
             >
               <span className="pet-size-control">
-                <input type="range" min={60} max={192} step={4} value={size} aria-labelledby={labelId} onChange={(e) => setPreference('petSize', Number(e.target.value))} />
+                <input type="range" min={MIN_PET_SIZE} max={MAX_PET_SIZE} step={4} value={size} aria-labelledby={labelId} onChange={(e) => setPreference('petSize', Number(e.target.value))} />
                 <output>{size} px</output>
               </span>
             </Resettable>

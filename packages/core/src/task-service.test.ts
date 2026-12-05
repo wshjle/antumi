@@ -182,7 +182,7 @@ describe('TaskService', () => {
         get: (id) => store.get(id),
         autoRuns: () => store.list('pending').filter((task) => task.autoRun),
         disableAutoRun: (id) => { service.update({ id, autoRun: false }) },
-        scheduleBlocker: (id) => service.scheduleBlocker(id),
+        scheduleBlocker: (id, automaticDependencyRun) => service.scheduleBlocker(id, automaticDependencyRun),
         start: (id, allowBypass, unattended) => service.start(id, allowBypass, unattended),
         resumeChat: (id, allowBypass) => service.resumeChat(id, allowBypass)
       },

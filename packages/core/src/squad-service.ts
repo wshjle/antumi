@@ -1,6 +1,6 @@
 import type { AgentProfile, WorkFailureNotice, WorkFailureReason } from '@antumi/protocol'
 import { randomUUID } from 'node:crypto'
-import { agentDescriptor, agentSupportsReadOnly, checkSquadStart, type ChatPermissionMode, SquadFields, squadModes, squadReadOnlyIssues, squadWorkOpen, squadWorkActive, type AgentKind, type ChatItem, type Conversation, type Squad, type SquadPlanRef, type SquadReadOnlyIssue, type SquadRun, type SquadWork, type Task, type TaskLaunchOptions } from '@antumi/protocol'
+import { agentDescriptor, agentSupportsReadOnly, checkSquadStart, type ChatPermissionMode, SquadFields, squadModes, squadReadOnlyIssues, squadWorkOpen, squadWorkActive, type AgentKind, type ChatItem, type Conversation, type Squad, type SquadPlanRef, type SquadReadOnlyIssue, type SquadRun, type SquadWork, type Task, type TaskLaunchOptions, type UnattendedMode } from '@antumi/protocol'
 import { readerMode } from './agent-profile-service'
 import type { ConversationService } from './conversation-service'
 import type { TaskService } from './task-service'
@@ -9,7 +9,7 @@ import { squadLeaderPrompt, squadMemberPrompt, squadPlanBrief } from './squad-pr
 import { SquadStore } from './squad-store'
 
 type Events = { squad: (squad: Squad) => void; run: (run: SquadRun) => void; workFailed?: (notice: WorkFailureNotice) => void }
-type Chats = Pick<ConversationService, 'get' | 'create' | 'continue' | 'send' | 'stop' | 'interrupt' | 'delete' | 'chatPage' | 'messages' | 'planForTransfer' | 'validateStartOptions' | 'capacityAvailable' | 'steerUnsettled' | 'followSquadMode' | 'sentRef'>
+type Chats = Pick<ConversationService, 'get' | 'create' | 'continue' | 'send' | 'stop' | 'interrupt' | 'delete' | 'chatPage' | 'messages' | 'planForTransfer' | 'validateStartOptions' | 'capacityAvailable' | 'steerUnsettled' | 'followSquadMode' | 'sentRef' | 'unattendedStartMode'>
 const failure = (error: unknown) => error instanceof Rejection ? error.reason : error instanceof Error ? error.message : String(error)
 const refOf = (work: SquadWork) => `squad:${work.id}`
 const openingRef = (runId: string) => `squad-opening:${runId}`
@@ -61,6 +61,15 @@ export class SquadService {
     const issue = squadReadOnlyIssues(squad)[0]
     if (issue) throw new Rejection('squad-read-only-unsupported', squadReadOnlyReason(issue))
   }
+  private assertUnattendedSupported(squad: Squad): void {
+    const member = squad.members.find((each) => !agentDescriptor(each.agent).capabilities.unattended)
+    if (member) throw new Rejection('squad-unattended-unsupported', `团队成员「${member.name}」使用的 ${agentDescriptor(member.agent).label} 不支持无人值守运行`)
+  }
+  assertUnattended(id: string): void {
+    const squad = this.resolve(this.store.get(id))
+    if (squad.archivedAt !== null) throw new Rejection('squad-archived')
+    this.assertUnattendedSupported(squad)
+  }
   private validateFields(fields: SquadFields): void {
     const squad = this.resolve({ ...SquadFields.parse(fields), id: '', archivedAt: null, createdAt: 0, updatedAt: 0 })
     this.assertReadOnlySupported(squad)
@@ -103,6 +112,40 @@ export class SquadService {
   runOf(id: string): SquadRun | null {
     try { return this.store.run(id) } catch { return null }
   }
+  private automationAt(conversationId: string): { run: SquadRun; memberId: string } | null {
+    let conversation: Conversation
+    try { conversation = this.chats.get(conversationId) } catch { return null }
+    let run: SquadRun | null = null
+    let memberId: string | null = null
+    if (conversation.squadRunId) {
+      run = this.runOf(conversation.squadRunId)
+      memberId = run?.works.find((work) => work.conversationId === conversationId)?.memberId ?? null
+    } else if (conversation.taskId) {
+      run = this.latest(conversation.taskId)
+      if (run?.leaderConversationId === conversationId) memberId = run.squad.leaderId
+    }
+    return run?.automation && memberId ? { run, memberId } : null
+  }
+  ownsAutomation(conversationId: string): boolean {
+    return this.automationAt(conversationId) !== null
+  }
+  unattended(conversationId: string): { mode: UnattendedMode; permission: ChatPermissionMode } | null {
+    const found = this.automationAt(conversationId)
+    const automation = found?.run.automation
+    if (!found || !automation || found.run.state !== 'running' || automation.takenOverAt !== null) return null
+    const permission = automation.permissionByMember[found.memberId]
+    return permission ? { mode: automation.mode, permission } : null
+  }
+  private takeOver(run: SquadRun): SquadRun {
+    if (!run.automation || run.automation.takenOverAt !== null) return run
+    return this.store.patchRun(run.id, { automation: { ...run.automation, takenOverAt: Date.now() } })
+  }
+  takeover(conversationId: string): void {
+    const found = this.automationAt(conversationId)
+    if (!found) return
+    const run = this.takeOver(found.run)
+    if (run !== found.run) this.announce(run)
+  }
   private latest(taskId: string): SquadRun | null { return this.store.runs(taskId)[0] ?? null }
   busy(taskId: string): boolean { const run = this.latest(taskId); return Boolean(run && (run.state === 'running' || run.works.some(squadWorkActive))) }
   awaiting(taskId: string): boolean {
@@ -114,9 +157,14 @@ export class SquadService {
     return leader?.chat?.turn === 'awaiting' || (!run.works.some(squadWorkOpen) && leader?.chat?.turn !== 'running')
   }
 
+  startAutomatic(taskId: string, allowBypass: boolean | undefined, options: TaskLaunchOptions, unattended: UnattendedMode): Promise<Task> {
+    return this.start(taskId, allowBypass, options, undefined, undefined, false, unattended)
+  }
+
   // planFirst: the leader plans the task with the user before the squad runs (see plan); without it,
   // and without a plan, the leader divides the work up as it goes.
-  async start(taskId: string, allowBypass = false, options: TaskLaunchOptions = {}, squadId?: string, plan?: SquadPlanRef, planFirst = false): Promise<Task> {
+  async start(taskId: string, allowBypass = false, options: TaskLaunchOptions = {}, squadId?: string, plan?: SquadPlanRef, planFirst = false, unattended?: UnattendedMode): Promise<Task> {
+    if (planFirst && unattended) throw new Rejection('squad-schedule-unsupported')
     if (planFirst && !plan) return this.plan(taskId, allowBypass, options, squadId)
     if (this.starting.has(taskId) || this.tasks.isLaunching(taskId)) throw new Rejection('run-in-progress')
     this.starting.add(taskId)
@@ -132,13 +180,21 @@ export class SquadService {
       const squad = this.snapshot(task.id) ?? this.resolve(this.store.get(squadId ?? task.squadId ?? ''))
       if (squad.archivedAt !== null) throw new Rejection('squad-archived')
       this.assertReadOnlySupported(squad)
+      if (unattended) this.assertUnattendedSupported(squad)
       for (const policy of this.runPolicies) await policy.beforeStart(task.id)
-      const mode = options.permissionMode ?? 'ask'
-      if (!squadModes(squad, allowBypass).includes(mode)) throw new Rejection('chat-option-invalid', '团队开发成员不共同支持此权限模式')
-      for (const member of squad.members) await this.chats.validateStartOptions(member.agent, {
-        model: member.model, effort: member.effort,
-        permissionMode: member.id === squad.leaderId || member.capability === 'readOnly' ? readerMode(member.agent, mode, allowBypass) : mode
-      }, member.modelProvider ?? member.profile?.modelProvider ?? undefined)
+      const mode = unattended ?? options.permissionMode ?? 'ask'
+      if (!unattended && !squadModes(squad, allowBypass).includes(mode)) throw new Rejection('chat-option-invalid', '团队开发成员不共同支持此权限模式')
+      if (unattended === 'bypass' && !squadModes(squad, allowBypass).includes('bypass')) throw new Rejection('chat-option-invalid', '团队开发成员不共同支持全部放行')
+      const permissionByMember: Record<string, ChatPermissionMode> = {}
+      for (const member of squad.members) {
+        const wanted = unattended
+          ? await this.chats.unattendedStartMode(member.agent, unattended, member.model, member.modelProvider ?? member.profile?.modelProvider ?? undefined)
+          : mode
+        const permissionMode = member.id === squad.leaderId || member.capability === 'readOnly' ? readerMode(member.agent, wanted, allowBypass) : wanted
+        permissionByMember[member.id] = permissionMode
+        await this.chats.validateStartOptions(member.agent, { model: member.model, effort: member.effort, permissionMode }, member.modelProvider ?? member.profile?.modelProvider ?? undefined)
+      }
+      const automation = unattended ? { mode: unattended, permissionByMember, takenOverAt: null } : null
       const leader = squad.members.find((member) => member.id === squad.leaderId)!
       if (!this.chats.capacityAvailable(leader.agent, this.tasks.capacityConversationId(task.id))) throw new Rejection('agent-capacity')
       const transferred = plan && task.conversationId ? this.chats.planForTransfer(task.conversationId, plan.stageId, plan.requestId) : null
@@ -161,7 +217,7 @@ export class SquadService {
       if (transferred && plan) written.plan = this.tasks.keepSquadPlan(task.id, { ...transferred, ...plan, approved: true, createdAt: Date.now() }).plan
       const at = Date.now()
       const draft: SquadRun = { id: randomUUID(), taskId, squad, leaderConversationId: current.conversationId,
-        state: 'running', permissionMode: mode, allowBypass, summary: null, delivery: null, works: [], createdAt: at, updatedAt: at }
+        state: 'running', permissionMode: mode, allowBypass, automation, summary: null, delivery: null, works: [], createdAt: at, updatedAt: at }
       const leaderReady = (conversationId: string, handoffPath: string | null, worktrees: string[]) => {
         if (created) return
         const openingPending = { setup: worktrees.length > 0, worktrees, handoffPath }
@@ -171,8 +227,8 @@ export class SquadService {
       }
       draftRun = draft
       this.pendingRuns.set(taskId, draft)
-      const started = await this.tasks.start(task.id, allowBypass, undefined, {
-        permissionMode: mode, model: leader.model, effort: leader.effort, modelProvider: leader.modelProvider ?? leader.profile?.modelProvider ?? null
+      const started = await this.tasks.start(task.id, allowBypass, unattended, {
+        permissionMode: automation?.permissionByMember[leader.id] ?? mode, model: leader.model, effort: leader.effort, modelProvider: leader.modelProvider ?? leader.profile?.modelProvider ?? null
       }, squadLeaderPrompt(squad) + this.runPolicies.map((policy) => policy.brief(task.id)).join('\n'), resume, leader.profile, {
         setupKey: draft.id,
         deliveryRef: openingRef(draft.id),
@@ -309,13 +365,14 @@ export class SquadService {
   }
   async retry(id: string, workId: string): Promise<SquadRun> {
     return this.serially(id, async () => {
-      const run = this.store.run(id)
+      let run = this.store.run(id)
       if (run.state !== 'running' && run.state !== 'paused') throw new Rejection('not-running')
       const target = run.works.find((each) => each.id === workId)
       const member = run.squad.members.find((each) => each.id === target?.memberId)
       if (target?.capability === 'readOnly' && member && !agentSupportsReadOnly(member.agent)) {
         throw new Rejection('squad-read-only-unsupported', `成员「${member.name}」使用的 ${agentDescriptor(member.agent).label} 不支持只读模式，无法重试这项只读工作`)
       }
+      run = this.takeOver(run)
       const work = this.retireRetry(run, workId)
       const at = Date.now()
       this.announce(this.store.patchRun(id, { works: [...this.store.run(id).works, { ...work, id: randomUUID(), retryOf: work.id, conversationId: null, state: 'queued', result: null, error: null, delivered: false, createdAt: at, updatedAt: at }] }))
@@ -334,11 +391,12 @@ export class SquadService {
   // read-only work and the leader are held to their role by their instructions, not by a mode.
   async setPermissionMode(id: string, mode: ChatPermissionMode, grantBypass = false): Promise<SquadRun> {
     return this.serially(id, async () => {
-      const run = this.store.run(id)
+      let run = this.store.run(id)
       if (run.state !== 'running' && run.state !== 'paused') throw new Rejection('not-running')
       const allowBypass = run.allowBypass || grantBypass
       if (!squadModes(run.squad, allowBypass).includes(mode)) throw new Rejection('chat-option-invalid', '团队开发成员不共同支持此权限模式')
       if (run.permissionMode === mode && run.allowBypass === allowBypass) return run
+      run = this.takeOver(run)
       this.store.patchRun(id, { permissionMode: mode, allowBypass })
       for (const work of run.works.filter((each) => each.conversationId && squadWorkActive(each))) {
         const member = run.squad.members.find((each) => each.id === work.memberId)
@@ -359,9 +417,14 @@ export class SquadService {
   }
 
   async control(id: string, action: 'stop' | 'resume'): Promise<SquadRun> {
-    const run = this.store.run(id)
+    let run = this.store.run(id)
     if (action === 'stop') await this.stopRun(id, false)
-    else await this.resume(run.taskId)
+    else {
+      const takenOver = this.takeOver(run)
+      if (takenOver !== run) this.announce(takenOver)
+      run = takenOver
+      await this.resume(run.taskId)
+    }
     return this.store.run(id)
   }
 
@@ -383,10 +446,19 @@ export class SquadService {
     return run
   }
 
+  private memberPermission(run: SquadRun, member: Squad['members'][number], capability: SquadWork['capability']): ChatPermissionMode {
+    const automatic = run.automation?.takenOverAt === null ? run.automation.permissionByMember[member.id] : undefined
+    const mode = automatic ?? run.permissionMode
+    return member.id === run.squad.leaderId || capability === 'readOnly' ? readerMode(member.agent, mode, run.allowBypass) : mode
+  }
+
   // What the leader goes on in: its run's mode, as its members work in.
-  private leaderMode(run: SquadRun): { permissionMode: ChatPermissionMode; allowBypass: boolean } | undefined {
+  private leaderMode(run: SquadRun): { permissionMode: ChatPermissionMode; allowBypass: boolean; unattended: boolean } | undefined {
     const leader = run.squad.members.find((member) => member.id === run.squad.leaderId)
-    return leader && { permissionMode: readerMode(leader.agent, run.permissionMode, run.allowBypass), allowBypass: run.allowBypass }
+    return leader && {
+      permissionMode: this.memberPermission(run, leader, 'readOnly'), allowBypass: run.allowBypass,
+      unattended: run.state === 'running' && run.automation?.takenOverAt === null
+    }
   }
 
   async resume(taskId: string, _allowBypass?: boolean): Promise<Task> {
@@ -552,7 +624,7 @@ export class SquadService {
       if (!sent && conversation.sessionId) {
         const context = await this.tasks.squadContext(run.taskId)
         const member = run.squad.members.find((each) => each.id === work.memberId)!
-        await this.chats.send(conversation.id, squadMemberPrompt(this.tasks.get(run.taskId), member, work, context.text), [], false, false, refOf(work))
+        await this.chats.send(conversation.id, squadMemberPrompt(this.tasks.get(run.taskId), member, work, context.text, this.unattended(conversation.id) !== null), [], false, false, refOf(work))
         continue
       }
       const ended = items.findLast((item) => item.kind === 'turn')
@@ -614,10 +686,10 @@ export class SquadService {
         const task = this.tasks.get(run.taskId)
         const context = await this.tasks.squadContext(task.id)
         await this.chats.create(member.agent, task.repos.flatMap((repo) => repo.reference ? [] : [repo.worktreePath ?? repo.path]), run.allowBypass,
-          { permissionMode: work.capability === 'readOnly' ? readerMode(member.agent, run.permissionMode, run.allowBypass) : run.permissionMode, model: member.model ?? undefined, effort: member.effort ?? undefined, modelProvider: member.modelProvider ?? member.profile?.modelProvider ?? undefined, profile: member.profile, deferStart: true },
+          { permissionMode: this.memberPermission(run, member, work.capability), model: member.model ?? undefined, effort: member.effort ?? undefined, modelProvider: member.modelProvider ?? member.profile?.modelProvider ?? undefined, profile: member.profile, deferStart: true },
           null, conversationId, null, { runId: id, readOnly: work.capability === 'readOnly', referencePaths: task.repos.flatMap((repo) => repo.reference ? [repo.path] : []) })
         await this.chats.continue(conversationId, run.allowBypass, context.readable)
-        await this.chats.send(conversationId, squadMemberPrompt(task, member, work, context.text), [], false, false, refOf(work))
+        await this.chats.send(conversationId, squadMemberPrompt(task, member, work, context.text, this.unattended(conversationId) !== null), [], false, false, refOf(work))
         const conversation = this.chats.get(conversationId)
         this.announce(this.store.patchWork(id, work.id, { state: conversation.chat?.turn === 'awaiting' || conversation.chat?.request?.async ? 'awaiting' : 'running' }))
       } catch (error) {

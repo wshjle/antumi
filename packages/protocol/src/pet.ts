@@ -32,6 +32,7 @@ export const PetTyping = z.object({
 })
 export type PetTyping = z.infer<typeof PetTyping>
 export const PetRig = z.object({
+  frameMode: z.enum(['rigged', 'whole']).optional(),
   layout: z.object({
     head: z.object({ left: Coordinate, top: Coordinate, right: Coordinate, bottom: Coordinate }),
     idleNeck: Point, idleFloor: Coordinate, walkFloor: Coordinate,
@@ -44,7 +45,7 @@ export const PetRig = z.object({
 })
 export type PetRig = z.infer<typeof PetRig>
 const Localized = z.object({ zh: z.string().min(1).max(160), en: z.string().min(1).max(160) })
-export const PetMetadata = z.object({ id: PetId, version: PetVersion, name: Localized, description: Localized })
+export const PetMetadata = z.object({ id: PetId, version: PetVersion, name: Localized, description: Localized, eyeTrackingByDefault: z.boolean().optional() })
 const Digest = z.string().regex(/^[a-f0-9]{64}$/)
 const Asset = z.object({ size: z.number().int().positive().max(2 * 1024 * 1024), sha256: Digest })
 export const PET_FILES = ['poses.webp', 'walk.webp', 'face.webp'] as const

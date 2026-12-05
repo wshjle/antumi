@@ -650,7 +650,7 @@ const schedules = new ScheduleService(paths.database, {
     get: (id) => store.get(id),
     autoRuns: () => store.list('pending').filter((task) => task.autoRun),
     disableAutoRun: (id) => { service.update({ id, autoRun: false }) },
-    scheduleBlocker: (id) => service.scheduleBlocker(id),
+    scheduleBlocker: (id, automaticDependencyRun) => service.scheduleBlocker(id, automaticDependencyRun),
     start: (id, allowBypass, unattended) => service.start(id, allowBypass, unattended),
     resumeChat: (id, allowBypass) => service.resumeChat(id, allowBypass)
   },
@@ -712,6 +712,7 @@ const squads = new SquadService(new SquadStore(paths.database), service, convers
   run: (run) => { server?.broadcast('squads.runChanged', { run }); squadCalls?.tick() },
   workFailed: notifyWorkFailure
 }, (id) => terminals.stopForConversation(id))
+conversations.setSquadAutomation(squads)
 const profiles = new AgentProfileService(new AgentProfileStore(paths.database), conversations, {
   profile: (profile) => server?.broadcast('agentProfiles.changed', { profile }),
   call: (call) => {

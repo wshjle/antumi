@@ -3,7 +3,7 @@ import { ModelProviderId } from './model-provider-id'
 import { AgentProfile } from './agent-profile'
 import { AgentKind } from './agent'
 import { agentDescriptor } from './agents'
-import { ChatPermissionMode } from './chat'
+import { ChatPermissionMode, UnattendedMode } from './chat'
 
 export const SQUAD_TOOL_NAMES = { roster: 'antumi_squad_roster', dispatch: 'antumi_squad_dispatch', finish: 'antumi_squad_finish' } as const
 
@@ -83,6 +83,13 @@ export const SquadWork = z.object({
 })
 export type SquadWork = z.infer<typeof SquadWork>
 
+export const SquadAutomation = z.object({
+  mode: UnattendedMode,
+  permissionByMember: z.record(z.string().uuid(), ChatPermissionMode),
+  takenOverAt: z.number().nullable().default(null)
+})
+export type SquadAutomation = z.infer<typeof SquadAutomation>
+
 export const SquadRun = z.object({
   id: z.string().uuid(),
   taskId: z.string(),
@@ -91,6 +98,8 @@ export const SquadRun = z.object({
   state: z.enum(['running', 'paused', 'review', 'cancelled']),
   permissionMode: ChatPermissionMode,
   allowBypass: z.boolean(),
+  // An automatic run keeps its policy after core restarts and for members dispatched later.
+  automation: SquadAutomation.nullable().optional(),
   summary: z.string().nullable(),
   openingPending: z.object({ setup: z.boolean(), worktrees: z.array(z.string()).optional(), handoffPath: z.string().nullable().optional() }).nullable().optional(),
   delivery: z.object({ id: z.string(), workIds: z.array(z.string().uuid()), text: z.string() }).nullable().default(null),

@@ -4,6 +4,7 @@ import type { PetResource } from '../pet-resource-cache'
 import { PET_FRAME_SIZE, petWalkLayout } from '../pet-art-layout'
 import { petGait } from '../pet-gait'
 import { petFace } from '../pet-face'
+import { usePetEyeTracking } from '../preferences'
 import type { PetPose, PetSkin, PetSkinProps } from './pet-skin'
 import { PetEyes } from './PetEyes'
 import { PetWorkstation } from './PetWorkstation'
@@ -18,6 +19,8 @@ const FRAME: Record<PetPose, number> = {
 export function PetSprite({ resource = BUILTIN_PET, pose, walking, lookX, lookY, reduced, size = 80 }: PetSkinProps & { resource?: PetResource; size?: number }) {
   const { manifest, atlas, walk } = resource
   const { rig, id: style } = manifest
+  const whole = rig.frameMode === 'whole'
+  const eyeTracking = usePetEyeTracking(style, manifest.eyeTrackingByDefault)
   useEffect(() => {
     if (reduced) return
     const image = new Image(); image.src = walk
@@ -25,15 +28,17 @@ export function PetSprite({ resource = BUILTIN_PET, pose, walking, lookX, lookY,
   }, [walk, reduced])
   const registration = useMemo(() => {
     const result: RegisteredFrames = {}
+    if (whole) return result
     for (const frame of rig.layout.walkNecks.keys()) {
       const placement = petWalkLayout(rig.layout, frame)
       result[`--pet-step-${frame}`] = `translate(${placement.x / PET_FRAME_SIZE * 100}%, ${placement.y / PET_FRAME_SIZE * 100}%) scaleY(${placement.scaleY})`
     }
     return result
-  }, [rig])
+  }, [rig, whole])
   const frame = FRAME[pose]
   const work = pose === 'running' && !walking && rig.typing && resource.typing ? <PetWorkstation images={resource.typing} rig={rig.typing} /> : null
-  const face = petFace(rig, pose, walking)
+  const face = whole && walking ? undefined : petFace(rig, pose, walking)
+  const splitHead = face && (!whole || pose === 'peek')
   const neck = face?.neck ?? rig.layout.idleNeck
   const lean = Math.max(-2.5, Math.min(2.5, lookX - lookY * 2))
   // Keep the whole join fixed, including arms crossing it; a rotated crop opens a wedge there.
@@ -50,13 +55,14 @@ export function PetSprite({ resource = BUILTIN_PET, pose, walking, lookX, lookY,
     '--pet-neck': `${neck.y / PET_FRAME_SIZE * 100}%`,
     '--pet-neck-x': `${neck.x / PET_FRAME_SIZE * 100}%`
   }
-  const head = face && <span className="pet-head" style={look}>
+  const eyes = eyeTracking && face?.eyes && <PetEyes rig={rig} texture={resource.texture} eyes={face.eyes} tones={face.tones} atlas={atlas} frame={walking ? 0 : frame} lookX={reduced ? 0 : lookX} lookY={reduced ? 0 : lookY} reduced={reduced} />
+  const head = splitHead ? <span className="pet-head" style={look}>
     <span className="pet-head-frame" style={{ backgroundImage: `url(${atlas})`, backgroundPosition: walking ? '0% 0%' : sprite.backgroundPosition }} />
-    {face.eyes && <PetEyes rig={rig} texture={resource.texture} eyes={face.eyes} tones={face.tones} atlas={atlas} frame={walking ? 0 : frame} lookX={reduced ? 0 : lookX} lookY={reduced ? 0 : lookY} reduced={reduced} />}
-  </span>
+    {eyes}
+  </span> : eyes
   const body = <span className="pet-art-body"><span className="pet-art-frame" style={sprite} /></span>
   return (
-    <span className="pet-art" style={timing} data-style={style} data-pose={pose} data-working={work ? true : undefined} data-walking={walking || undefined} data-rigged={face ? true : undefined} data-reduced={reduced || undefined} aria-hidden="true">
+    <span className="pet-art" style={timing} data-style={style} data-pose={pose} data-working={work ? true : undefined} data-walking={walking || undefined} data-rigged={splitHead || undefined} data-reduced={reduced || undefined} aria-hidden="true">
       {work ?? <>{body}{head}</>}
     </span>
   )

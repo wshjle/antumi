@@ -6,10 +6,11 @@ import { reasonText } from '../labels'
 
 export function TaskAutoRun({ task }: { task: Task }) {
   const supported = useCore((state) => state.rpc?.features.includes('task-auto-run') ?? false)
+  const squadSupported = useCore((state) => !task.squadId || (state.rpc?.features.includes('squad-auto-run') ?? false))
   const [saving, setSaving] = useState(false)
   const hintId = useId()
   if (!supported) return null
-  const blocker = checkAutoRun(task)
+  const blocker = squadSupported ? checkAutoRun(task) : 'squad-schedule-unsupported' as const
   const disabled = saving || (!task.autoRun && blocker !== null)
   return (
     <div className="task-auto-run">

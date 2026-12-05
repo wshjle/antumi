@@ -1248,6 +1248,8 @@ export const MESSAGES = {
   "Pet.sectionMode": { "zh": "运行模式", "en": "Run mode" },
   "Pet.sectionAppearance": { "zh": "外观", "en": "Appearance" },
   "Pet.sectionBehavior": { "zh": "行为", "en": "Behavior" },
+  "Pet.eyeTracking": { "zh": "眼睛追踪", "en": "Eye tracking" },
+  "Pet.eyeTrackingDescription": { "zh": "让当前宠物的眼睛跟随鼠标。关闭后保留原画中的眼睛。", "en": "Let this pet’s eyes follow the pointer. Turn off to keep the eyes as drawn." },
   "Pet.sectionAssistant": { "zh": "工作辅助", "en": "Work companion" },
   "Pet.sectionNotifications": { "zh": "通知与提醒", "en": "Notifications" },
   "Pet.mode": { "zh": "运行模式", "en": "Run mode" },
@@ -9475,6 +9477,14 @@ export const MESSAGES = {
   "SquadWorkPanel.developing": {
     "zh": "开发中",
     "en": "Developing"
+  },
+  "SquadWorkPanel.unattended": {
+    "zh": "无人值守",
+    "en": "Unattended"
+  },
+  "SquadWorkPanel.takenOver": {
+    "zh": "已接管",
+    "en": "Taken over"
   },
   "SquadWorkPanel.awaitingReview": {
     "zh": "待验收",

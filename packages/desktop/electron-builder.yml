@@ -31,8 +31,7 @@ npmRebuild: false
 afterPack: scripts/mac-adhoc-sign.mjs
 mac:
   category: public.app-category.developer-tools
-  # From docs/branding/antumi-icon-neural.png, laid on macOS's icon grid: an 824px rounded square on a
-  # 1024px canvas, with room for its shadow.
+  # An 824px rounded portrait on the 1024px macOS grid, with room for its shadow.
   icon: build/icon.png
   # Every installer is named <version>-<os>-<arch>, so a download says which system it is for. The
   # name must keep ending in -<arch>.<ext>: installed versions pick their update by that ending.
@@ -43,7 +42,7 @@ mac:
         - arm64
         - x64
 win:
-  # Prebuilt multi-size ICO from build/icon-win.png (edge-to-edge without macOS's grid margin/shadow).
+  # Prebuilt multi-size portrait ICO with the Windows rounded silhouette.
   # Letting electron-builder convert the PNG produces one >64 KiB 256px PNG frame, whose RT_GROUP_ICON
   # dwBytesInRes app-builder's rcedit truncates to 16 bits, clipping the window and taskbar icons.
   icon: build/icon-win.ico

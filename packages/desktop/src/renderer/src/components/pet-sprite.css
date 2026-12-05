@@ -8,8 +8,8 @@
 [data-airborne] .pet-art { animation: none; transform: none; }
 .pet-art[data-walking] { transform: none; animation: none; }
 .pet-art[data-rigged] .pet-art-body { clip-path: inset(calc(var(--pet-neck) - .2%) 0 0); }
-.pet-art[data-pose='peek'] .pet-art-body { visibility: hidden; }
-.pet-art[data-walking] .pet-art-body { clip-path: polygon(0 var(--pet-neck), var(--pet-arm-edge) var(--pet-neck), var(--pet-arm-edge) 55%, 100% 55%, 100% 100%, 0 100%); }
+.pet-art[data-pose='peek']:not([data-walking]) .pet-art-body { visibility: hidden; }
+.pet-art[data-walking][data-rigged] .pet-art-body { clip-path: polygon(0 var(--pet-neck), var(--pet-arm-edge) var(--pet-neck), var(--pet-arm-edge) 55%, 100% 55%, 100% 100%, 0 100%); }
 .pet-art[data-walking] .pet-art-frame { transform-origin: 0 0; background-size: 400% 300%; animation: pet-stride var(--pet-stride-duration) steps(1, end) infinite; }
 /* Share the standing head so starting or stopping cannot change its size. */
 .pet-head { position: absolute; inset: 0; display: block; transform-origin: var(--pet-neck-x) var(--pet-neck); transition: transform .24s ease-out; }
@@ -19,18 +19,18 @@
 .pet-pupil { transition: transform .09s ease-out; }
 .pet-eye-closed { opacity: clamp(0, calc((.3 - var(--pet-eye-open)) * 4), 1); }
 @keyframes pet-stride {
-  0%, 100% { background-position: 0% 0%; transform: var(--pet-step-0); }
-  8.333333% { background-position: 33.333333% 0%; transform: var(--pet-step-1); }
-  16.666667% { background-position: 66.666667% 0%; transform: var(--pet-step-2); }
-  25% { background-position: 100% 0%; transform: var(--pet-step-3); }
-  33.333333% { background-position: 0% 50%; transform: var(--pet-step-4); }
-  41.666667% { background-position: 33.333333% 50%; transform: var(--pet-step-5); }
-  50% { background-position: 66.666667% 50%; transform: var(--pet-step-6); }
-  58.333333% { background-position: 100% 50%; transform: var(--pet-step-7); }
-  66.666667% { background-position: 0% 100%; transform: var(--pet-step-8); }
-  75% { background-position: 33.333333% 100%; transform: var(--pet-step-9); }
-  83.333333% { background-position: 66.666667% 100%; transform: var(--pet-step-10); }
-  91.666667% { background-position: 100% 100%; transform: var(--pet-step-11); }
+  0%, 100% { background-position: 0% 0%; transform: var(--pet-step-0, none); }
+  8.333333% { background-position: 33.333333% 0%; transform: var(--pet-step-1, none); }
+  16.666667% { background-position: 66.666667% 0%; transform: var(--pet-step-2, none); }
+  25% { background-position: 100% 0%; transform: var(--pet-step-3, none); }
+  33.333333% { background-position: 0% 50%; transform: var(--pet-step-4, none); }
+  41.666667% { background-position: 33.333333% 50%; transform: var(--pet-step-5, none); }
+  50% { background-position: 66.666667% 50%; transform: var(--pet-step-6, none); }
+  58.333333% { background-position: 100% 50%; transform: var(--pet-step-7, none); }
+  66.666667% { background-position: 0% 100%; transform: var(--pet-step-8, none); }
+  75% { background-position: 33.333333% 100%; transform: var(--pet-step-9, none); }
+  83.333333% { background-position: 66.666667% 100%; transform: var(--pet-step-10, none); }
+  91.666667% { background-position: 100% 100%; transform: var(--pet-step-11, none); }
 }
 .pet-workstation { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 100%; }
 .pet-workstation-base, .pet-typing-arms { position: absolute; inset: 0; width: 100%; height: 100%; }

@@ -128,11 +128,12 @@ function RunSection({ run, current, now, onConversation }: { run: SquadRun; curr
   const queued = members.filter((member) => member.state === 'queued').length
   const done = run.works.filter((work) => work.state === 'completed').length
   const summary = [working && t('SquadWorkPanel.working_1865', { working: working }), queued && t('SquadWorkPanel.queued_1866', { queued: queued }), done && t('SquadWorkPanel.completed', { done: done })].filter(Boolean).join(' · ')
+  const automation = run.automation ? t(run.automation.takenOverAt === null ? 'SquadWorkPanel.unattended' : 'SquadWorkPanel.takenOver') : null
   return (
     <section className="squad-run">
       <header className="squad-run-heading">
         <strong>{run.squad.name}</strong>
-        <span className="muted">{current ? RUN_STATE[run.state] : t('SquadWorkPanel.pastRuns')}{summary && ` · ${summary}`}</span>
+        <span className="muted">{current ? RUN_STATE[run.state] : t('SquadWorkPanel.pastRuns')}{automation && ` · ${automation}`}{summary && ` · ${summary}`}</span>
         {live && switchable && <RunMode run={run} />}
         {live && <button type="button" className="button ghost" onClick={() => void perform((rpc) => rpc.call('squads.control', { id: run.id, action: run.state === 'paused' ? 'resume' : 'stop' }))}>{run.state === 'paused' ? t('SquadWorkPanel.resumeSquad') : t('SquadWorkPanel.stopSquad')}</button>}
       </header>

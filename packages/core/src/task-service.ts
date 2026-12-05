@@ -82,6 +82,8 @@ export type TaskSquads = {
   preparing(id: string): boolean
   agent(id: string): AgentKind
   start(id: string, allowBypass?: boolean, options?: TaskLaunchOptions): Promise<Task>
+  startAutomatic(id: string, allowBypass: boolean | undefined, options: TaskLaunchOptions, unattended: UnattendedMode): Promise<Task>
+  assertUnattended(id: string): void
   resume(id: string, allowBypass?: boolean): Promise<Task>
   cancel(id: string): Promise<void>
   remove(id: string): Promise<void>
@@ -153,7 +155,7 @@ export class TaskService {
       const current = this.get(task.id)
       this.investigationTasks?.check(current, unattended)
       if (unattended) {
-        const blocker = checkScheduleTask({ ...current, status: 'pending', conversationId: null }, this.dependenciesOf(current))
+        const blocker = checkScheduleTask({ ...current, status: 'pending', conversationId: null }, this.dependenciesOf(current), Boolean(current.squadId))
         if (blocker) throw new Rejection(blocker)
       }
     } : undefined
@@ -501,6 +503,10 @@ export class TaskService {
       squadId: patch.squadId === undefined ? task.squadId : patch.squadId
     })
     if (autoRun && blocker) throw new Rejection(blocker)
+    const automaticSquad = patch.squadId === undefined ? task.squadId : patch.squadId
+    if (automaticSquad && (autoRun === true || (autoRun === undefined && task.autoRun && squadId !== undefined && squadId !== task.squadId))) {
+      this.requireSquads().assertUnattended(automaticSquad)
+    }
     if (blocker) patch.autoRun = false
     return this.named(this.changed(this.store.update(task.id, patch)))
   }
@@ -698,8 +704,9 @@ export class TaskService {
     onLaunchSaved?: (launch: Task['launch']) => void
   }): Promise<Task> {
     if (this.get(id).squadId && !coordinator) {
-      if (unattended) throw new Rejection('squad-schedule-unsupported')
-      return this.requireSquads().start(id, allowBypass, options)
+      return unattended
+        ? this.requireSquads().startAutomatic(id, allowBypass, options, unattended)
+        : this.requireSquads().start(id, allowBypass, options)
     }
     const chats = this.requireChats()
     const task = this.get(id)
@@ -708,7 +715,7 @@ export class TaskService {
     const firstStart = initial && task.status === 'running' ? { ...task, status: 'pending' as const } : task
     const startable = initial ? { ...firstStart, conversationId: null } : firstStart
     const dependencies = this.dependenciesOf(task)
-    const blocker = unattended ? checkScheduleTask(startable, dependencies) : checkStart(startable, dependencies)
+    const blocker = unattended ? checkScheduleTask(startable, dependencies, Boolean(startable.squadId)) : checkStart(startable, dependencies)
     if (blocker) {
       throw new Rejection(blocker)
     }
@@ -722,7 +729,9 @@ export class TaskService {
       const launch = { ...task.launch, ...options, ...(task.conversationId && !initial ? { modelProvider: chats.get(task.conversationId).modelProvider ?? null } : {}), ...(profile?.modelProvider ? { modelProvider: profile.modelProvider } : {}) }
       // Unattended: the agent's own mode for how far the run may go, as its model takes it.
       const provider = initial ? launch.modelProvider ?? undefined : this.providerOf(task, launch)
-      const permissionMode = unattended ? await chats.unattendedStartMode(agent, unattended, launch.model, provider) : launch.permissionMode ?? 'plan'
+      const permissionMode = unattended
+        ? coordinator && options.permissionMode ? options.permissionMode : await chats.unattendedStartMode(agent, unattended, launch.model, provider)
+        : launch.permissionMode ?? 'plan'
       const modeBlocker = checkStartMode(dependencies, permissionMode)
       if (modeBlocker) throw new Rejection(modeBlocker)
       if (permissionMode === 'bypass' && !allowBypass && unattended !== 'bypass') throw new Rejection('chat-option-invalid', '全部放行需要先在设置中开启')
@@ -750,7 +759,7 @@ export class TaskService {
         if (!unattended) return
         const current = this.get(task.id)
         const startable = initial ? { ...current, status: 'pending' as const, conversationId: null } : current
-        const blocker = checkScheduleTask(startable, this.dependenciesOf(current))
+        const blocker = checkScheduleTask(startable, this.dependenciesOf(current), Boolean(current.squadId))
         if (blocker) throw new Rejection(blocker)
       }
       checkDependenciesNow()
@@ -793,7 +802,7 @@ export class TaskService {
         permissionMode: chatMode, workspaceReadOnly: Boolean(coordinator), readOnlyByInstruction: Boolean(coordinator), profile,
         // A leader going on from its planning reads its brief first, in a handoff if it moved.
         deferOpening: Boolean(coordinator && (resume || initial)),
-        ...(coordinator && resume ? { opening: { text: leaderStartPrompt(task, workspace, dependencies, this.previousAttempt(task), images.prompt, task.plan, coordinator), imageIds } } : {})
+        ...(coordinator && resume ? { opening: { text: leaderStartPrompt(task, workspace, dependencies, this.previousAttempt(task), images.prompt, task.plan, coordinator, Boolean(unattended)), imageIds } } : {})
       }, initial, unattended !== undefined, prepareAdoptedWorkspace, canLaunch).catch((error: unknown) => {
         if (error === openingCancelled) return null
         throw error
@@ -801,7 +810,7 @@ export class TaskService {
       if (!started) return this.changed(this.get(task.id))
       const { conversation, handoff } = started
       const deferredOpening = chats.takeDeferredOpening?.(conversation.id) ?? null
-      if (unattended) chats.markUnattended(conversation.id, unattended, permissionMode)
+      if (unattended) chats.markUnattended(conversation.id, unattended, chatMode)
       if (!handoff) await this.removePlanning(task.id)
       this.settingUp.set(task.id, setupEntry)
       try {
@@ -820,7 +829,7 @@ export class TaskService {
       }
       if (!shouldDeliver()) return this.changed(this.get(task.id))
       const prompt = deferredOpening?.text ?? (coordinator
-        ? leaderStartPrompt(task, workspace, dependencies, this.previousAttempt(task), images.prompt, task.plan, coordinator)
+        ? leaderStartPrompt(task, workspace, dependencies, this.previousAttempt(task), images.prompt, task.plan, coordinator, Boolean(unattended))
         : chatStartPrompt(task, workspace, dependencies, this.previousAttempt(task), images.prompt, task.plan, unattended !== undefined, permissionMode))
       const sent = await this.sendInitial(task, conversation.id, [prompt, projectNote(setups, failures)].filter(Boolean).join('\n\n'), deferredOpening?.imageIds ?? imageIds, handoff, unattended !== undefined, shouldDeliver, hooks?.deliveryRef)
       if (sent) hooks?.onInitialSent?.()
@@ -829,11 +838,11 @@ export class TaskService {
   }
 
   // Whether the task could be carried out unattended as it stands (see checkScheduleTask).
-  scheduleBlocker(id: string): ScheduleTaskBlocker | null {
+  scheduleBlocker(id: string, automaticDependencyRun = false): ScheduleTaskBlocker | null {
     const task = this.get(id)
     const recovering = (task.status === 'pending' || task.status === 'running') && this.sourceInitial(task)
     const startable = recovering ? { ...task, status: 'pending' as const, conversationId: null } : task
-    return checkScheduleTask(startable, this.dependenciesOf(task))
+    return checkScheduleTask(startable, this.dependenciesOf(task), automaticDependencyRun && Boolean(task.squadId))
   }
 
   // Readies a chat task's agent before a message goes to it: planning goes on read-only, work goes on
@@ -1105,7 +1114,7 @@ export class TaskService {
     return this.changed(this.store.update(id, { plan }))
   }
 
-  async resumeSquadLeader(id: string, leader?: { permissionMode: ChatPermissionMode; allowBypass: boolean }, opening?: SquadOpeningHooks & {
+  async resumeSquadLeader(id: string, leader?: { permissionMode: ChatPermissionMode; allowBypass: boolean; unattended?: boolean }, opening?: SquadOpeningHooks & {
     setupWorktrees: readonly string[]
     coordinator: string
     handoffPath: string | null
@@ -1130,7 +1139,7 @@ export class TaskService {
         this.store.update(task.id, { repos: workspace.repos })
         const images = await this.images(task)
         const imageIds = this.chatImageIds(task, images.prompt)
-        const prompt = opening && leaderStartPrompt(task, workspace, dependencies, this.previousAttempt(task), images.prompt, task.plan, opening.coordinator)
+        const prompt = opening && leaderStartPrompt(task, workspace, dependencies, this.previousAttempt(task), images.prompt, task.plan, opening.coordinator, leader?.unattended)
         const initial = opening ? this.sourceInitial(task) : undefined
         const agent = initial ? task.agent ?? conversation.agent : conversation.agent
         const handoffPath = opening?.handoffPath

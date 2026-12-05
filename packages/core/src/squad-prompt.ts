@@ -1,5 +1,5 @@
 import { SQUAD_TOOL_NAMES, type Squad, type SquadMember, type SquadWork, type Task } from '@antumi/protocol'
-import type { PlanBrief } from './agent-prompt'
+import { UNATTENDED_NOTE, type PlanBrief } from './agent-prompt'
 
 const rosterLines = (squad: Squad) => squad.members.map((member) => `${member.id} · ${member.name} · ${member.agent} · ${member.id === squad.leaderId ? '队长，只读协调' : member.capability} · ${member.role}`)
 
@@ -30,13 +30,14 @@ export function squadLeaderPrompt(squad: Squad): string {
   ].filter(Boolean).join('\n')
 }
 
-export function squadMemberPrompt(task: Task, member: SquadMember, work: SquadWork, context: string): string {
+export function squadMemberPrompt(task: Task, member: SquadMember, work: SquadWork, context: string, unattended = false): string {
   return [
     `你是团队成员「${member.name}」。职责：${member.role || member.name}。`,
     `这次工作能力：${work.capability === 'develop' ? '开发，可以按用户设定的权限修改代码和运行验证' : '只读，只分析和审查，不能修改文件或运行会写入文件的命令'}。`,
     '其他成员使用相同的任务 worktree。只完成队长分配的工作，不自行启动其他开发 Agent，不做超出工作指令的改动。',
     '每个仓库分别使用任务 worktree；先阅读附加项目的 AGENTS.md、CLAUDE.md 等指令，在对应目录执行 Git、构建和测试。',
     '完成后在最终回复中说明改动、验证结果和阻碍，系统会交给队长。需要权限或信息时使用正常的审批与提问机制。',
+    unattended ? UNATTENDED_NOTE : null,
     `工作指令：\n${work.instruction}`, `任务上下文：\n${context}`
-  ].join('\n\n')
+  ].filter((section) => section !== null).join('\n\n')
 }

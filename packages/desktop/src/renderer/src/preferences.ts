@@ -50,6 +50,7 @@ const Preferences = z.object({
   backdropFit: z.enum(BACKDROP_FITS).catch('cover'),
   wallpaper: WallpaperAsset.nullable().catch(null),
   petStyle: PetStylePreference,
+  petEyeTracking: z.record(z.string(), z.boolean()).catch({}),
   petLevel: PetLevelPreference,
   petSize: PetSizePreference,
   petMode: PetModePreference,
@@ -263,6 +264,10 @@ function load(): Preferences {
 export const DEFAULT_PREFERENCES: Preferences = Preferences.parse({})
 
 export const usePreferences = create<Preferences>()(() => load())
+
+export function usePetEyeTracking(id: string, defaultValue = true): boolean {
+  return usePreferences((s) => typeof s.petEyeTracking[id] === 'boolean' ? s.petEyeTracking[id] : defaultValue)
+}
 
 let syncingFromStorage = false
 

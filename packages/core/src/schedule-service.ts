@@ -88,7 +88,7 @@ function conversationOf(run: Pick<ScheduledRun, 'target' | 'conversationId'>): s
 export type ScheduleDeps = {
   tasks: {
     get(id: string): Task | null
-    scheduleBlocker(id: string): ScheduleTaskBlocker | null
+    scheduleBlocker(id: string, automaticDependencyRun?: boolean): ScheduleTaskBlocker | null
     start(id: string, allowBypass: boolean | undefined, unattended: UnattendedMode): Promise<Task>
     resumeChat(id: string, allowBypass?: boolean): Promise<Task>
     autoRuns?(): Task[]
@@ -494,7 +494,7 @@ export class ScheduleService {
       for (const run of this.rows("WHERE status = 'waiting' ORDER BY position")) {
         const quotaDelay = run.target.kind === 'resume' && run.resetsAt !== null && run.notBefore === run.resetsAt + GRACE_MS
         if ((!quotaDelay && run.notBefore !== null && run.notBefore > now) || this.autoRunBlocked(run) || this.onProvider(run)) continue
-        if (run.target.kind === 'task' && this.deps.tasks.scheduleBlocker(run.target.taskId)) continue
+        if (run.target.kind === 'task' && this.deps.tasks.scheduleBlocker(run.target.taskId, run.target.afterDependencies)) continue
         const agent = this.agentOf(run)
         if (agent && !checked.has(agent) && this.exhausted(agent) && !this.holder(agent)) {
           checked.add(agent)
@@ -845,7 +845,8 @@ export class ScheduleService {
     if (!task) return false
     if (task.dependsOn.some((id) => this.deps.tasks.get(id)?.status !== 'done')) return true
     const turn = task.conversationId ? this.conversation(task.conversationId)?.chat?.turn : null
-    return turn === 'running'
+    // A squad leader still asking about its plan is not ready for an automatic handoff.
+    return turn === 'running' || (Boolean(task.squadId) && turn === 'awaiting')
   }
 }
 

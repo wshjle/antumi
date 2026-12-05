@@ -6,7 +6,7 @@ import { canShowDesktopPet, resetDesktopPetPosition } from '../desktop-bridge'
 import { getLocale, t, useLocale } from '../i18n'
 import { BUILTIN_PET, cancelPet, installPet, refreshPets, removePet, usePetLibrary, usePetLibraryStore } from '../pet-library'
 import { playPetSound } from '../pet-sound'
-import { DEFAULT_PREFERENCES, setPreference, usePreferences } from '../preferences'
+import { DEFAULT_PREFERENCES, setPreference, usePetEyeTracking, usePreferences } from '../preferences'
 import { Resettable, Segmented, SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 import { PetCreationGuide } from './PetCreationGuide'
 import { BellIcon, MonitorIcon, SlidersIcon, SparkIcon, BoltIcon } from './icons'
@@ -68,6 +68,9 @@ export function PetStylePicker({ labelId }: { labelId: string }) {
 
 export function PetSettings() {
   useLocale((s) => s.locale)
+  const style = usePreferences((s) => s.petStyle)
+  const trackingDefault = usePetLibraryStore((s) => s.state.installed.find((p) => p.id === style)?.eyeTrackingByDefault)
+  const eyeTracking = usePetEyeTracking(style, trackingDefault)
   const mode = usePreferences((s) => s.petMode)
   const size = usePreferences((s) => s.petSize)
   const opacity = usePreferences((s) => s.petOpacity)
@@ -193,6 +196,13 @@ export function PetSettings() {
       </SettingsGroup>
 
       <SettingsGroup title={t('Pet.sectionBehavior')} icon={<SlidersIcon />}>
+        <SettingsRow
+          label={t('Pet.eyeTracking')}
+          description={t('Pet.eyeTrackingDescription')}
+          control={(labelId) => (
+            <Toggle labelId={labelId} checked={eyeTracking} onChange={(value) => setPreference('petEyeTracking', { ...usePreferences.getState().petEyeTracking, [style]: value })} />
+          )}
+        />
         <SettingsRow
           label={t('Pet.activity')}
           description={t('Pet.activityDescription')}

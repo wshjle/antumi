@@ -989,6 +989,23 @@ describe('ScheduleService', () => {
       expect(starts).toEqual([])
     })
 
+    it('waits for a squad leader planning answer without spending start attempts', async () => {
+      await arm()
+      complete()
+      daemon.reply = () => {}
+      const planning = await conversations.create('claude', [], false, { permissionMode: 'plan' })
+      await conversations.send(planning.id, 'Plan the team work')
+      daemon.emit(planning.sessionId!, { type: 'control_request', request_id: 'squad-plan', request: {
+        subtype: 'can_use_tool', tool_name: 'ExitPlanMode', input: { plan: '# Team plan' }, tool_use_id: 'squad-plan-tool'
+      } })
+      await expect.poll(() => conversations.get(planning.id).chat?.turn).toBe('awaiting')
+      task = { ...task!, squadId: '00000000-0000-4000-8000-000000000009', conversationId: planning.id }
+
+      await due()
+      expect(starts).toEqual([])
+      expect(schedules.list()[0]).toMatchObject({ status: 'waiting', attempts: 0 })
+    })
+
     it('cancels when the switch is turned off and permits one fresh run when rearmed', async () => {
       await arm()
       await due()

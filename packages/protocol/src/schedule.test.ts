@@ -30,7 +30,7 @@ describe('checkAutoRun', () => {
     expect(checkAutoRun({ ...ready(), repos: [] })).toBe('missing-repo')
     expect(checkAutoRun({ ...ready(), agent: null })).toBe('missing-agent')
     expect(checkAutoRun({ ...ready(), agent: 'cursor' })).toBe('agent-unattended-unsupported')
-    expect(checkAutoRun({ ...ready(), squadId: 'squad' })).toBe('squad-schedule-unsupported')
+    expect(checkAutoRun({ ...ready(), squadId: 'squad' })).toBeNull()
   })
 
   it.each(['running', 'review', 'done', 'abandoned'] as const)('does not arm a %s task', (status) => {

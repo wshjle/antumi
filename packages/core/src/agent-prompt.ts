@@ -323,12 +323,14 @@ export function leaderStartPrompt(
   previous: PreviousAttempt | null,
   images: PromptImages,
   plan: Pick<TaskPlan, 'markdown'> | null,
-  brief: string
+  brief: string,
+  unattended = false
 ): string {
   return [
     agentPrompt(task, workspace, dependencies, previous, images),
     plan ? `这是用户已经确认的计划，照它分工派活，不要再提交计划：\n<approved-plan>\n${plan.markdown.trim()}\n</approved-plan>` : null,
-    brief
+    brief,
+    unattended ? UNATTENDED_NOTE : null
   ].filter((section) => section !== null).join('\n\n')
 }
 

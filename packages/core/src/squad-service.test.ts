@@ -15,6 +15,7 @@ import { ProjectConfigStore } from './project-config'
 import { ProjectRegistry } from './project-registry'
 import { SquadService } from './squad-service'
 import { SquadStore } from './squad-store'
+import { ScheduleService } from './schedule-service'
 import { TaskService } from './task-service'
 import { TaskStore } from './task-store'
 import { WorktreeSetup } from './worktree-setup'
@@ -66,6 +67,7 @@ describe('squad execution', () => {
     squads = new SquadService(store, service, chats, events)
     service.setSquads(squads); chats.setSquadGuard((conversation) => squads.guardMember(conversation))
     chats.setSquadLeader((conversation) => squads.leads(conversation))
+    chats.setSquadAutomation(squads)
     chats.setCapacity({ maxConcurrentAgents: 20, agentConcurrency: { claude: 6 } }, () => squads.tick())
     daemon.deliver = (event) => {
       if (event.event === 'data') chats.handleData(event)
@@ -101,6 +103,7 @@ describe('squad execution', () => {
     store = new SquadStore(path.join(root, 'antumi.db'))
     squads = new SquadService(store, service, chats, { squad: () => {}, run: () => {} })
     service.setSquads(squads)
+    chats.setSquadAutomation(squads)
   }
 
   function withProjectSetup(hold = false, sameWorkspace = false) {
@@ -603,6 +606,29 @@ describe('squad execution', () => {
     }
   })
 
+  it('freezes careful permissions per member for a mixed-agent squad', async () => {
+    squads.update(squad.id, withAgent(id(2), 'kimi'))
+    await service.start(taskId, false, 'acceptEdits')
+    expect(current().automation).toMatchObject({
+      mode: 'acceptEdits',
+      permissionByMember: { [id(1)]: 'acceptEdits', [id(2)]: 'auto' }
+    })
+  })
+
+  it('refuses to arm or start an automatic squad with an unsupported member before changing the task', async () => {
+    const dependency = service.create({ title: 'Dependency' })
+    squads.update(squad.id, withAgent(id(2), 'cursor'))
+    const pending = service.get(taskId)
+    expect(() => service.update({ id: taskId, dependsOn: [dependency.id], autoRun: true })).toThrow(expect.objectContaining({
+      reason: 'squad-unattended-unsupported', message: expect.stringContaining('Build')
+    }))
+    expect(service.get(taskId)).toEqual(pending)
+    await expect(service.start(taskId, false, 'acceptEdits')).rejects.toMatchObject({ reason: 'squad-unattended-unsupported' })
+    expect(service.get(taskId)).toEqual(pending)
+    expect(squads.runs(taskId)).toEqual([])
+    expect(daemon.spawns).toEqual([])
+  })
+
   it('loads a legacy run and refuses to resume its unsupported lead', async () => {
     const run = await start()
     await squads.control(run.id, 'stop')
@@ -663,6 +689,90 @@ describe('squad execution', () => {
     expect(current().squad.name).toBe(run.squad.name)
     expect(current().squad.members[1]?.role).toBe('implement')
     expect(service.get(taskId).status).toBe('running')
+  })
+
+  it('starts an armed squad after its dependency and keeps members unattended across a restart and takeover', async () => {
+    const dependency = service.create({ title: 'Dependency' })
+    service.update({ id: taskId, dependsOn: [dependency.id], autoRun: true })
+    const schedules = new ScheduleService(path.join(root, 'antumi.db'), {
+      tasks: {
+        get: (id) => tasks.get(id),
+        autoRuns: () => tasks.list('pending').filter((task) => task.autoRun),
+        disableAutoRun: (id) => { service.update({ id, autoRun: false }) },
+        scheduleBlocker: (id, automatic) => service.scheduleBlocker(id, automatic),
+        start: (id, allowBypass, unattended) => service.start(id, allowBypass, unattended),
+        resumeChat: (id, allowBypass) => service.resumeChat(id, allowBypass)
+      },
+      conversations: chats,
+      usage: { list: () => [], refresh: async () => [] },
+      mode: () => 'acceptEdits',
+      emit: () => {},
+      limitChanged: () => {},
+      routines: { pass: async () => {}, get: () => null, pickAgent: () => 'claude', runChanged: () => {} }
+    })
+    try {
+      expect(() => schedules.create({ kind: 'task', taskId }, Date.now())).toThrow(expect.objectContaining({ reason: 'squad-schedule-unsupported' }))
+      await schedules.tick()
+      expect(service.get(taskId)).toMatchObject({ status: 'pending', autoRun: true })
+      expect(squads.runs(taskId)).toEqual([])
+
+      service.move(dependency.id, 'done')
+      await schedules.tick()
+      expect(service.get(taskId)).toMatchObject({ status: 'running', autoRun: false })
+      expect(current().automation).toMatchObject({ mode: 'acceptEdits', takenOverAt: null })
+      expect(schedules.list()[0]).toMatchObject({ status: 'started', conversationId: leaderId() })
+      expect(chats.isUnattended(leaderId())).toBe(true)
+      expect(JSON.stringify(daemon.written(chats.get(leaderId()).sessionId!))).toContain('无人值守运行')
+
+      await dispatch(id(2))
+      await releaseLeader()
+      const development = current().works[0]!
+      expect(chats.isUnattended(development.conversationId!)).toBe(true)
+      expect(JSON.stringify(daemon.written(workSession(development)))).toContain('无人值守运行')
+      daemon.emit(workSession(development), { type: 'control_request', request_id: 'automatic-member-approval', request: {
+        subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm generated-file' }, tool_use_id: 'automatic-member-tool'
+      } })
+      await waitFor(() => daemon.written(workSession(development)).some((frame) => {
+        const text = JSON.stringify(frame)
+        return text.includes('"request_id":"automatic-member-approval"') && text.includes('"behavior":"deny"')
+      }))
+
+      await restartSquads()
+      expect(chats.isUnattended(leaderId())).toBe(true)
+      expect(chats.isUnattended(development.conversationId!)).toBe(true)
+      const review = await dispatch(id(4), 'readOnly')
+      await waitFor(() => current().works.find((work) => work.id === review.id)?.state === 'running')
+      const runningReview = current().works.find((work) => work.id === review.id)!
+      expect(chats.isUnattended(runningReview.conversationId!)).toBe(true)
+
+      chats.attend(development.conversationId!)
+      expect(current().automation?.takenOverAt).not.toBeNull()
+      expect(chats.isUnattended(leaderId())).toBe(false)
+      expect(chats.isUnattended(development.conversationId!)).toBe(false)
+      expect(chats.isUnattended(runningReview.conversationId!)).toBe(false)
+    } finally { await schedules.stop() }
+  })
+
+  it('keeps an automatic squad unattended through recovery but takes it over on a manual resume', async () => {
+    await service.start(taskId, false, 'acceptEdits')
+    const run = current()
+    await squads.control(run.id, 'stop')
+    expect(current()).toMatchObject({ state: 'paused', automation: { takenOverAt: null } })
+    expect(chats.isUnattended(leaderId())).toBe(false)
+
+    await restartSquads()
+    await squads.reconcile()
+    expect(current().automation?.takenOverAt).toBeNull()
+    await squads.control(run.id, 'resume')
+    expect(current()).toMatchObject({ state: 'running', automation: { takenOverAt: expect.any(Number) } })
+    expect(chats.isUnattended(leaderId())).toBe(false)
+  })
+
+  it('takes over an automatic squad when its permission mode changes', async () => {
+    await service.start(taskId, false, 'acceptEdits')
+    await squads.setPermissionMode(current().id, 'ask')
+    expect(current()).toMatchObject({ permissionMode: 'ask', automation: { takenOverAt: expect.any(Number) } })
+    expect(chats.isUnattended(leaderId())).toBe(false)
   })
 
   it('serializes developers, runs analysis in parallel and reports each result once', async () => {

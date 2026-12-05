@@ -28,6 +28,8 @@ Arrange `poses.webp` from left to right, top to bottom:
 
 Walking currently uses the separate `walk.webp`; peeking reuses the idle head. Follow the reference resource layout for the reserved and legacy cells.
 
+Set `"frameMode": "whole"` in `rig.json` to play each walking frame with its own head and body. Only peeking crops the idle head. To use the original eyes by default, set `eyeTrackingByDefault` to `false` in the manifest and catalog entry. Users can toggle eye tracking for each pet under **Settings → Pet → Behavior**. Whole walking frames always use their own eyes.
+
 The optional typing pose requires both `typing.webp` and `typing-base.webp` (512 × 512 each), together with `rig.typing`. The first shows the complete character at a computer with both hands on the keys; the second removes both arms and fills in the body and keyboard. Incomplete sets fail validation. Start with the three base images for a first pet.
 
 ## 2. Register the head, eyes, and walk

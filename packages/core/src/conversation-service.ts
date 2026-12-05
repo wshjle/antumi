@@ -68,6 +68,11 @@ export type ConversationEvent =
 
 type UnattendedRun = { mode?: UnattendedMode; permission: ChatPermissionMode; reads?: 'allow' | 'only' }
 type AutomaticInvestigationHooks = { owns(id: string): boolean; takeover(id: string): void; unattended?(id: string): UnattendedRun | null }
+type SquadAutomationHooks = {
+  ownsAutomation(id: string): boolean
+  unattended(id: string): UnattendedRun | null
+  takeover(id: string): void
+}
 // A saved agent's notes from earlier runs, as its conversation's agent is given them (agent-memory-note.ts).
 // prepare: before a start, the note that process gets, at most `room` long; tools: whether its
 // agent has Antumi's tools to write to its memory with. given: what the conversation's process was
@@ -253,6 +258,8 @@ export class ConversationService {
   private agentConcurrency: Partial<Record<AgentKind, number>> = {}
   private automaticInvestigation: AutomaticInvestigationHooks | null = null
   setAutomaticInvestigation(hooks: AutomaticInvestigationHooks): void { this.automaticInvestigation = hooks }
+  private squadAutomation: SquadAutomationHooks | null = null
+  setSquadAutomation(hooks: SquadAutomationHooks): void { this.squadAutomation = hooks }
   private agentMemory: AgentMemoryHooks | null = null
   setAgentMemory(hooks: AgentMemoryHooks): void { this.agentMemory = hooks }
   // Whether the conversation is a squad's leader: the chat of a task given to a squad, where the
@@ -2932,9 +2939,14 @@ export class ConversationService {
     this.unattended.set(id, { mode, permission })
   }
 
+  private unattendedRun(id: string): UnattendedRun | null {
+    if (this.squadAutomation?.ownsAutomation(id)) return this.squadAutomation.unattended(id)
+    return this.unattended.get(id) ?? this.automaticInvestigation?.unattended?.(id) ?? null
+  }
+
   // Whether nobody watches the run it is in now: what its agent decides there, the user has not seen.
   isUnattended(id: string): boolean {
-    return this.unattended.has(id) || Boolean(this.automaticInvestigation?.unattended?.(id))
+    return this.unattendedRun(id) !== null
   }
 
   // The mode a run nobody watches starts a new chat of `agent` in, by what its model takes there.
@@ -2965,6 +2977,7 @@ export class ConversationService {
 
   // The user acting in the conversation: what its agent asks from now on waits for them.
   attend(id: string): void {
+    this.squadAutomation?.takeover(id)
     this.unattended.delete(id)
     for (const [key, timer] of this.heldQuestions) {
       if (!key.startsWith(`${id}:`)) continue
@@ -2986,7 +2999,7 @@ export class ConversationService {
   // An automatic investigation is such a run for as long as it owns its conversation, restarts included.
   private answerUnattended(conversationId: string, items: readonly ChatItem[]): void {
     if (!items.some((item) => item.kind === 'approval' || item.kind === 'question')) return
-    const run = this.unattended.get(conversationId) ?? this.automaticInvestigation?.unattended?.(conversationId)
+    const run = this.unattendedRun(conversationId)
     if (!run) return
     for (const item of items) {
       if (item.kind !== 'approval' && item.kind !== 'question') continue

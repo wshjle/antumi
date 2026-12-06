@@ -70,7 +70,7 @@ type Topic = { text: string; rounds: number }
 // The summary as a task's details, for the conclusion to be carried out.
 async function taskFromSummary(discussion: Discussion, topic: string, summary: DiscussionPost): Promise<void> {
   const details = [t('DiscussionView.conclusionsFromGroupChat', { value1: discussion.title }), '', t('DiscussionView.discussionTopic'), topic, '', summary.text].join('\n').slice(0, MAX_DETAILS_LENGTH)
-  const task = await perform((rpc) => rpc.call('tasks.create', { title: discussion.title, details, repos: discussion.projectPaths }))
+  const task = await perform((rpc) => rpc.call('tasks.create', { title: discussion.title, details, repos: discussion.projectPaths, ...(rpc.features.includes('task-worktree-choice') ? { worktree: false } : {}) }))
   if (task) selectTask(task.id)
 }
 
@@ -82,7 +82,7 @@ async function taskFromReply(discussion: Discussion, member: DiscussionMember | 
   const title = (asked.split('\n').find((line) => line.trim()) ?? discussion.title).trim().slice(0, 80) || discussion.title
   const details = [t('DiscussionView.sAnswerToYouInGroupChat', { value1: discussion.title, name: name }), ...(asked ? ['', t('DiscussionView.yourQuestion'), asked] : []), '', t('DiscussionView.sAnswer', { name: name }), reply.text]
     .join('\n').slice(0, MAX_DETAILS_LENGTH)
-  const task = await perform((rpc) => rpc.call('tasks.create', { title, details, repos: discussion.projectPaths }))
+  const task = await perform((rpc) => rpc.call('tasks.create', { title, details, repos: discussion.projectPaths, ...(rpc.features.includes('task-worktree-choice') ? { worktree: false } : {}) }))
   if (task) selectTask(task.id)
 }
 

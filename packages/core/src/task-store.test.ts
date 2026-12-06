@@ -46,6 +46,7 @@ describe('TaskStore migrations', () => {
     const store = new TaskStore(file)
     const projects = new ProjectRegistry(file)
     expect(projects.recent()).toEqual(['/code/app'])
+    expect(store.list().every((task) => task.worktree === true)).toBe(true)
     projects.close()
     expect(store.list().map((task) => [task.id, task.status, task.repos])).toEqual(
       expect.arrayContaining([

@@ -1686,6 +1686,26 @@ describe('ConversationService', () => {
     expect(store.workspacePreparation(created.id)).toBeNull()
   })
 
+  it.each([false, true])('keeps an unchecked project conversation in its dirty checkout (deferred=%s)', async (deferred) => {
+    const app = path.join(root, 'app')
+    execFileSync('git', ['init', '-q', '-b', 'feature/current', app])
+    const git = (...args: string[]) => execFileSync('git', ['-C', app, ...args], { encoding: 'utf8' }).trim()
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init')
+    writeFileSync(path.join(app, 'local.txt'), 'uncommitted')
+    const before = git('worktree', 'list', '--porcelain')
+    // The unchecked checkbox omits worktree from the create request.
+    const created = await service.create('claude', [app], undefined, { deferStart: deferred, deferWorkspace: deferred })
+    if (deferred) {
+      expect(store.workspacePreparation(created.id)).toMatchObject({ worktree: false })
+      service = serve()
+      await service.continue(created.id)
+    }
+    expect(daemon.spawns.at(-1)?.cwd).toBe(realpathSync(app))
+    expect(git('worktree', 'list', '--porcelain')).toBe(before)
+    expect(git('branch', '--show-current')).toBe('feature/current')
+    expect(git('branch', '--list', 'antumi/*')).toBe('')
+  })
+
   it('defers a normal conversation branch switch and records its resulting Git start', async () => {
     const app = path.join(root, 'app')
     execFileSync('git', ['init', '-q', '-b', 'main', app])

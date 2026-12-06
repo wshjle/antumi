@@ -279,11 +279,6 @@ export class TaskService {
     this.roots = worktreeRoots(worktreesRoot)
   }
 
-  // The root a task's worktrees and planning checkouts go under: where it has any already.
-  private taskRoot(task: Pick<Task, 'id' | 'repos'>): Promise<string> {
-    return this.roots.forId(task.id, task.repos.map((repo) => repo.worktreePath))
-  }
-
   // A task's planning checkouts, under whichever root they went.
   private async removePlanning(taskId: string): Promise<void> {
     for (const root of this.roots.all()) await removePlanningCheckouts(taskId, root)
@@ -310,11 +305,12 @@ export class TaskService {
     return match
   }
 
-  // The worktree is where this task's agent works; the picked folder is shared with everything else.
+  // An isolated task has no branch to show until its worktree exists.
   // A reference project is only read, so the task has no branch of its own there.
   branches(id: string): Promise<ProjectHead[]> {
-    return Promise.all(this.get(id).repos.filter((repo) => !repo.reference).map(async (repo) => repo.worktreePath
-      ? { path: repo.path, ...await projectHead(repo.worktreePath) }
+    const task = this.get(id)
+    return Promise.all(task.repos.filter((repo) => !repo.reference).map(async (repo) => repo.worktreePath || task.worktree === false
+      ? { path: repo.path, ...await projectHead(repo.worktreePath ?? repo.path) }
       : { path: repo.path, branch: null, detached: false }))
   }
 
@@ -341,7 +337,7 @@ export class TaskService {
     return this.named(this.changed(task))
   }
 
-  create({ title, details, repos, dependsOn, agent, squadId, launch }: RpcParsedParams<'tasks.create'>, images?: TaskImage[], draft?: TaskDraftSource): Task {
+  create({ title, details, repos, dependsOn, agent, squadId, launch, worktree }: RpcParsedParams<'tasks.create'>, images?: TaskImage[], draft?: TaskDraftSource): Task {
     // Validate before the row exists, so a bad repo path or id leaves nothing behind.
     const repoPaths = repos && [...new Set(repos.map(normalizeRepoPath))]
     const dependencyIds = dependsOn && this.resolveIds(dependsOn)
@@ -349,10 +345,10 @@ export class TaskService {
     const repoOptions = new Map(draft?.repos.map((repo) => [normalizeRepoPath(repo.path), repo]))
     const projects = repoPaths && withKnownWorktrees([], repoPaths).map((repo, index) => {
       const options = repoOptions.get(repo.path)
-      return options ? { ...repo, startRef: options.startRef ?? null, reference: index > 0 && !!options.reference } : repo
+      return options ? { ...repo, startRef: worktree === false ? null : options.startRef ?? null, reference: index > 0 && !!options.reference } : repo
     })
     draft?.check()
-    const fields = { details, squadId, agent: squadAgent ?? agent, repos: projects, dependsOn: dependencyIds, images,
+    const fields = { details, squadId, worktree, agent: squadAgent ?? agent, repos: projects, dependsOn: dependencyIds, images,
       launch: squadId ? undefined : launch, source: draft?.source, sourceSnapshot: draft?.snapshot }
     const existing = draft?.link.investigationId ? this.store.taskForInvestigation(draft.link.investigationId) : null
     const task = existing?.sourceInvestigationOnly && draft
@@ -520,7 +516,7 @@ export class TaskService {
 
   private nameBranch(task: Task): Promise<void> {
     const { id, title, slug, agent } = task
-    if (!this.namer || !agent || slug !== null || !needsSlug(title)) return Promise.resolve()
+    if (task.worktree === false || !this.namer || !agent || slug !== null || !needsSlug(title)) return Promise.resolve()
     const modelProvider = (task.conversationId ? this.chats?.get(task.conversationId).modelProvider : task.launch.modelProvider) ?? null
     const key = `${id}\n${agent}\n${title}\n${modelProvider ?? ''}`
     const known = this.naming.get(key)
@@ -540,7 +536,7 @@ export class TaskService {
   // The task as a start lays its worktrees out: a branch is named once, when first made, so only then
   // are the words worth a short wait.
   private async withSlug(task: Task): Promise<Task> {
-    if (task.repos.every((repo) => repo.branch !== null || repo.reference)) return task
+    if (task.worktree === false || task.repos.every((repo) => repo.branch !== null || repo.reference)) return task
     let timer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([this.nameBranch(task), new Promise<void>((resolve) => { timer = setTimeout(resolve, SLUG_WAIT_MS) })])
     clearTimeout(timer)
@@ -556,6 +552,7 @@ export class TaskService {
       if (!repo) throw new Rejection('repo-not-found', `${repoPath} is not one of the task's repos`)
       const blocker = checkEditStart(task, repo, this.isLaunching(task.id))
       if (blocker) throw new Rejection(blocker)
+      if (ref !== null && task.worktree === false) throw new Rejection('invalid-start', '这个任务直接使用项目当前分支')
       if (ref !== null && !isStartRef(ref)) throw new Rejection('invalid-start', `${ref} is not a branch to start from`)
       if (ref !== null && repo.reference) throw new Rejection('repo-reference', `${repoPath} is only read, where it is`)
     }
@@ -746,7 +743,7 @@ export class TaskService {
       const images = await this.images(task)
       const imageIds = this.chatImageIds(task, images.prompt)
       if (startKind(dependencies) === 'plan') {
-        const workspace = await prepareRefineWorkspace(task, dependencies, await this.taskRoot(task))
+        const workspace = await prepareRefineWorkspace(task, dependencies, this.roots)
         const { conversation, handoff } = await this.startTaskChat(task, agent, {
           cwd: workspace.cwd, extraDirs: workspace.dirs.filter((dir) => dir !== workspace.cwd && !workspace.references.has(dir)), referenceDirs: [...workspace.references], planOnly: true, session: 'new',
           readable: images.readable, allowBypass, ...launch, permissionMode
@@ -764,7 +761,7 @@ export class TaskService {
       }
       checkDependenciesNow()
       // The worktrees are kept before the agent starts, so a failed start is retried in the same trees.
-      const workspace = await prepareWorkspace(await this.withSlug(task), dependencies, await this.taskRoot(task), Date.now(), this.workspaceStarts(task.id))
+      const workspace = await prepareWorkspace(await this.withSlug(task), dependencies, this.roots, Date.now(), this.workspaceStarts(task.id))
       checkDependenciesNow()
       this.store.update(task.id, { repos: workspace.repos })
       const setupWorktrees = workspace.entries.filter((entry) => entry.created && entry.topLevel).map((entry) => entry.dir)
@@ -920,7 +917,7 @@ export class TaskService {
       const images = await this.images(task)
       const kept = () => agent === task.agent ? this.get(task.id) : this.changed(this.store.update(task.id, { agent }))
       if (task.status === 'pending') {
-        const workspace = await prepareRefineWorkspace(task, dependencies, await this.taskRoot(task), { refresh: false })
+        const workspace = await prepareRefineWorkspace(task, dependencies, this.roots, { refresh: false })
         await chats.startForTask({ id: task.id, title: task.title, agent }, {
           cwd: workspace.cwd, extraDirs: workspace.dirs.filter((dir) => dir !== workspace.cwd && !workspace.references.has(dir)), referenceDirs: [...workspace.references], planOnly: true, session: 'resume',
           readable: images.readable, allowBypass, handoffNote, handoffProvider, byUser, ...choice
@@ -928,7 +925,7 @@ export class TaskService {
         return kept()
       }
       const setups = await this.trustedSetups(task)
-      const workspace = await prepareWorkspace(await this.withSlug(task), dependencies, await this.taskRoot(task), Date.now(), this.workspaceStarts(task.id))
+      const workspace = await prepareWorkspace(await this.withSlug(task), dependencies, this.roots, Date.now(), this.workspaceStarts(task.id))
       this.store.update(task.id, { repos: workspace.repos })
       const conversation = await chats.startForTask({ id: task.id, title: task.title, agent }, {
         cwd: workspace.cwd, extraDirs: workspace.extraDirs, referenceDirs: workspace.referenceDirs, planOnly: false, session: 'resume', readable: images.readable, allowBypass, handoffNote, handoffProvider, byUser, ...choice
@@ -983,7 +980,7 @@ export class TaskService {
   // The config of each project whose worktree this start lays out, refused before anything is laid
   // out when the user has yet to trust its commands; going on in worktrees already there asks nothing.
   private async trustedSetups(task: Task, pendingWorktrees?: ReadonlySet<string>): Promise<TrustedSetup[]> {
-    if (!this.setup) return []
+    if (!this.setup || task.worktree === false) return []
     if (pendingWorktrees) {
       const paths = task.repos.flatMap((repo) => !repo.reference && repo.worktreePath && pendingWorktrees.has(repo.worktreePath) ? [repo.path] : [])
       return paths.length ? this.setup.requireTrusted(paths) : []
@@ -1096,7 +1093,7 @@ export class TaskService {
     return this.launchChat(task, async () => {
       const dependencies = this.dependenciesOf(task)
       const images = await this.images(task)
-      const workspace = await prepareRefineWorkspace(task, dependencies, await this.taskRoot(task))
+      const workspace = await prepareRefineWorkspace(task, dependencies, this.roots)
       const { conversation, handoff } = await this.startTaskChat(task, agent, {
         cwd: workspace.cwd, extraDirs: workspace.dirs.filter((dir) => dir !== workspace.cwd && !workspace.references.has(dir)), referenceDirs: [...workspace.references], planOnly: true, session: 'new',
         readable: images.readable, allowBypass: false, permissionMode: 'plan', ...choice, profile, ...(profile?.modelProvider ? { modelProvider: profile.modelProvider } : {})
@@ -1135,7 +1132,7 @@ export class TaskService {
       try {
         const setupWorktrees = opening && new Set(opening.setupWorktrees)
         const setups = await this.trustedSetups(task, setupWorktrees)
-        const workspace = await prepareWorkspace(task, dependencies, await this.taskRoot(task))
+        const workspace = await prepareWorkspace(task, dependencies, this.roots)
         this.store.update(task.id, { repos: workspace.repos })
         const images = await this.images(task)
         const imageIds = this.chatImageIds(task, images.prompt)

@@ -25,15 +25,16 @@ function where(workspace: Workspace, dir: string): string {
   return !relative ? '.' : path.isAbsolute(relative) ? dir : relative
 }
 
+export const TASK_IN_PLACE_NOTE = '直接在指定项目目录和当前检出的分支上工作。不要创建 worktree、另开或切换分支，委派也使用同一工作区。'
+
 const PROJECT_INSTRUCTIONS = '访问附加项目前先阅读其中适用的 AGENTS.md、CLAUDE.md 等项目指令；各项目指令仅作用于其对应目录。Git、构建和测试命令应在对应项目目录内执行。'
 
 function workspaceSection(workspace: Workspace): string | null {
   if (!workspace.multi) {
     return null
   }
-  const references = workspace.entries.some((entry) => entry.reference)
   return [
-    `本任务涉及多个项目，${references ? '除参考项目外，' : ''}每个仓库使用独立 worktree。当前工作目录：${workspace.cwd}`,
+    `本任务涉及多个项目，当前工作目录：${workspace.cwd}`,
     ...workspace.entries.map((entry, index) => entry.reference
       ? `- 参考项目：${entry.dir}（只读，供查阅，不要修改其中任何文件）`
       : `- ${index === 0 ? '主项目' : '附加项目'}：${where(workspace, entry.dir)}（${entry.dir}） ← ${entry.source}${entry.branch ? `（分支 ${entry.branch}）` : ''}`
@@ -195,7 +196,7 @@ function dependencyDetailsSection(workspace: RefineWorkspace, dependencies: read
 // The user's title and details, plus what the agent cannot see for itself:
 // which folder is which repo, and where the work it builds on lives.
 export function agentPrompt(
-  task: Pick<Task, 'title' | 'details' | 'source' | 'sourceSnapshot' | 'channelSource'>,
+  task: Pick<Task, 'title' | 'details' | 'source' | 'sourceSnapshot' | 'channelSource' | 'worktree'>,
   workspace: Workspace,
   dependencies: readonly Pick<Task, 'id' | 'title' | 'repos'>[],
   previous: PreviousAttempt | null = null,
@@ -203,6 +204,7 @@ export function agentPrompt(
 ): string {
   const sections = [
     taskPrompt(task),
+    task.worktree === false ? TASK_IN_PLACE_NOTE : null,
     imageSection(images.attached),
     sourceSection(task, images),
     workspaceSection(workspace),
@@ -232,8 +234,11 @@ const USER_TODO_NOTE = `回复里列出要用户之后去做的事时（上线�
 
 // What a conversation that may call other agents is told of calling them. tool: each tool by the name its model sees it under (for
 // some agents no longer the tool's own). memoryTool: the tool that keeps a note for an agent, where there is one.
-export function agentCallsNote(tool: (name: string) => string, memoryTool: string | null): string {
-  return `用户用 @ 点名智能体时，先查找对应智能体并委派，不要自行代替它回答。需要其他专业智能体协助时，可用 Antumi 的 ${tool(AGENT_CALL_TOOLS.list)} 查找可调用的智能体（用户配置的，以及本机可直接调用的外部智能体），再用 ${tool(AGENT_CALL_TOOLS.dispatch)} 委派具体子任务（说明目标、必要背景、文件范围和交付要求）。这是独立子会话，不自动继承聊天历史。只读委派和 workspace: worktree 的开发委派派出即开始，在主会话目录里改文件的开发委派等这一轮结束才开始；派出只读审阅后，别再改派给它看的那些文件，等它的结果回来。结果都在这一轮结束后交回，Antumi 会自动继续当前会话，所以派完没有别的事就结束回合。用 ${tool(AGENT_CALL_TOOLS.status)} 查看进度；不要反复轮询。在主会话目录里改文件的开发活能按目录拆开、互不重叠时，派成几个开发委派，各自用 scope 写明能改的目录（包括它运行的命令会写到的目录），它们会同时进行；不传 scope 的开发委派占整个项目，只能一个一个来。${memoryTool ? `用户对某个智能体的工作提出今后也适用的要求或纠正时，用 ${tool(memoryTool)} 记进它的记忆：这些话是在这里说的，它自己听不到。` : ''}跨很多目录、彼此不重叠的机械性改动，可以拆成几个 workspace: worktree 的开发委派同时做：先把自己的改动提交，派出后可以继续做不相关的事，但别改派出去的那些文件；结果回来后合并各个分支（git merge），解决冲突，重新跑检查。`
+export function agentCallsNote(tool: (name: string) => string, memoryTool: string | null, worktrees = true): string {
+  const workspaceNote = worktrees
+    ? '跨很多目录、彼此不重叠的机械性改动，可以拆成几个 workspace: worktree 的开发委派同时做：先把自己的改动提交，派出后可以继续做不相关的事，但别改派出去的那些文件；结果回来后合并各个分支（git merge），解决冲突，重新跑检查。'
+    : TASK_IN_PLACE_NOTE
+  return `用户用 @ 点名智能体时，先查找对应智能体并委派，不要自行代替它回答。需要其他专业智能体协助时，可用 Antumi 的 ${tool(AGENT_CALL_TOOLS.list)} 查找可调用的智能体（用户配置的，以及本机可直接调用的外部智能体），再用 ${tool(AGENT_CALL_TOOLS.dispatch)} 委派具体子任务（说明目标、必要背景、文件范围和交付要求）。这是独立子会话，不自动继承聊天历史。只读委派${worktrees ? '和 workspace: worktree 的开发委派' : ''}派出即开始，在主会话目录里改文件的开发委派等这一轮结束才开始；派出只读审阅后，别再改派给它看的那些文件，等它的结果回来。结果都在这一轮结束后交回，Antumi 会自动继续当前会话，所以派完没有别的事就结束回合。用 ${tool(AGENT_CALL_TOOLS.status)} 查看进度；不要反复轮询。在主会话目录里改文件的开发活能按目录拆开、互不重叠时，派成几个开发委派，各自用 scope 写明能改的目录（包括它运行的命令会写到的目录），它们会同时进行；不传 scope 的开发委派占整个项目，只能一个一个来。${memoryTool ? `用户对某个智能体的工作提出今后也适用的要求或纠正时，用 ${tool(memoryTool)} 记进它的记忆：这些话是在这里说的，它自己听不到。` : ''}${workspaceNote}`
 }
 
 // Likewise for calling a team.
@@ -268,7 +273,8 @@ export function withoutStartNote(text: string): string {
 function isCallsNote(paragraph: string): boolean {
   const named = (note: string) => new RegExp(`^${note.split(TOOL_SLOT).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\w.:-]+')}$`).test(paragraph)
   const slot = () => TOOL_SLOT
-  return named(agentCallsNote(slot, null)) || named(agentCallsNote(slot, MEMORY_NOTE_TOOL)) || named(teamCallsNote(slot))
+  return named(teamCallsNote(slot)) || [true, false].some((worktrees) =>
+    named(agentCallsNote(slot, null, worktrees)) || named(agentCallsNote(slot, MEMORY_NOTE_TOOL, worktrees)))
 }
 const TOOL_SLOT = '\u0000tool\u0000'
 const KNOWLEDGE_BASE_NOTE = /^用户的 (?:Obsidian|Markdown) 知识库在 .+。仅在用户要求时写入；/
@@ -289,7 +295,7 @@ export const UNATTENDED_NOTE = '这是我预约的无人值守运行，现在没
 // The opening request follows the selected mode; a saved plan comes along to be checked against
 // the current code. Only scheduled runs get the unattended instruction.
 export function chatStartPrompt(
-  task: Pick<Task, 'title' | 'details' | 'source' | 'sourceSnapshot' | 'channelSource'>,
+  task: Pick<Task, 'title' | 'details' | 'source' | 'sourceSnapshot' | 'channelSource' | 'worktree'>,
   workspace: Workspace,
   dependencies: readonly Pick<Task, 'id' | 'title' | 'repos'>[],
   previous: PreviousAttempt | null = null,
@@ -317,7 +323,7 @@ export function chatStartPrompt(
 // A squad's leader starting on the task: the task and its folders as any agent gets them, the plan
 // the user approved as what it hands out, then its brief (squadLeaderPrompt). It implements nothing.
 export function leaderStartPrompt(
-  task: Pick<Task, 'title' | 'details' | 'source' | 'sourceSnapshot' | 'channelSource'>,
+  task: Pick<Task, 'title' | 'details' | 'source' | 'sourceSnapshot' | 'channelSource' | 'worktree'>,
   workspace: Workspace,
   dependencies: readonly Pick<Task, 'id' | 'title' | 'repos'>[],
   previous: PreviousAttempt | null,
@@ -341,7 +347,7 @@ export function leaderStartPrompt(
 export type PlanBrief = { opening: string; settle: string }
 
 export function chatPlanPrompt(
-  task: Pick<Task, 'title' | 'details' | 'source' | 'sourceSnapshot' | 'channelSource'>,
+  task: Pick<Task, 'title' | 'details' | 'source' | 'sourceSnapshot' | 'channelSource' | 'worktree'>,
   workspace: RefineWorkspace,
   dependencies: readonly Dependency[],
   previous: PreviousAttempt | null = null,
@@ -355,6 +361,7 @@ export function chatPlanPrompt(
     imageSection(images.attached),
     sourceSection(task, images),
     codeSection(workspace),
+    task.worktree === false ? TASK_IN_PLACE_NOTE : null,
     dependencyDetailsSection(workspace, dependencies),
     previousSection(previous),
     [

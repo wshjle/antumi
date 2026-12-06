@@ -107,6 +107,8 @@ export const Task = z.object({
   slug: z.string().nullable().default(null),
   details: z.string(),
   status: TaskStatus,
+  // Older tasks always isolate Git projects. New task forms record the choice explicitly.
+  worktree: z.boolean().optional(),
   // Ordered: the first repo is primary; its working directory is the agent's cwd.
   repos: z.array(TaskRepo),
   // Ids of tasks that must be done before this one can run.

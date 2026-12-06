@@ -13,13 +13,14 @@ import { latestProjects } from '../task-board'
 import { ChatPicker } from './ChatPicker'
 import { FolderIcon } from './icons'
 import { parentDir, projectName, projectNames } from './ProjectPicker'
+import { TaskWorktreeChoice } from './TaskWorktreeChoice'
 import { executorOptions } from './TaskExecutorPicker'
 
 // What is being written, kept while the board is away so a half-written title is still there.
 // Projects and agent are null until the first open, which takes them from the latest task; after
 // that they stay as picked, since a batch of tasks usually shares them.
-type QuickAdd = { open: boolean; title: string; repos: readonly string[] | null; agent: AgentKind | null | undefined; squadId: string | null }
-const useQuickAdd = create<QuickAdd>(() => ({ open: false, title: '', repos: null, agent: undefined, squadId: null }))
+type QuickAdd = { worktree: boolean; open: boolean; title: string; repos: readonly string[] | null; agent: AgentKind | null | undefined; squadId: string | null }
+const useQuickAdd = create<QuickAdd>(() => ({ worktree: false, open: false, title: '', repos: null, agent: undefined, squadId: null }))
 
 export function openQuickAdd(): void {
   const { tasks, conversations } = useCore.getState()
@@ -36,7 +37,8 @@ export function TaskQuickAdd({ onCreated }: { onCreated: (id: string) => void })
   const quickAddKey = useShortcutLabel('quick-add-task')
   const submitKey = useShortcutLabel('quick-add-submit')
   const expandKey = useShortcutLabel('quick-add-expand')
-  const { open, title, repos, agent, squadId } = useQuickAdd()
+  const { open, title, repos, agent, squadId, worktree } = useQuickAdd()
+  const supportsWorktree = useCore((s) => s.rpc?.features.includes('task-worktree-choice') ?? false)
   const providersSupported = useCore((state) => state.rpc?.features.includes('provider-selection-v2') ?? false)
   const defaults = usePreferences((state) => state.defaultProviders)
   const providerId = agent ? defaults[agent] ?? null : null
@@ -74,11 +76,11 @@ export function TaskQuickAdd({ onCreated }: { onCreated: (id: string) => void })
     )
   }
 
-  const draft = { title: title.trim(), repos: repos ?? [], agent: agent ?? null, squadId }
+  const draft = { title: title.trim(), repos: repos ?? [], agent: agent ?? null, squadId, ...(supportsWorktree ? { worktree } : {}) }
   const createTask = async () => {
     if (!draft.title || busy || !connected) return
     setBusy(true)
-    const task = await perform((rpc) => rpc.call('tasks.create', { title: draft.title, repos: [...draft.repos], agent: draft.agent, ...(draft.squadId ? { squadId: draft.squadId } : providersSupported ? { launch: { modelProvider: providerId } } : {}) }))
+    const task = await perform((rpc) => rpc.call('tasks.create', { title: draft.title, ...(supportsWorktree ? { worktree } : {}), repos: [...draft.repos], agent: draft.agent, ...(draft.squadId ? { squadId: draft.squadId } : providersSupported ? { launch: { modelProvider: providerId } } : {}) }))
     setBusy(false)
     if (!task) return
     useQuickAdd.setState({ title: '' })
@@ -114,6 +116,7 @@ export function TaskQuickAdd({ onCreated }: { onCreated: (id: string) => void })
       />
       <div className="task-quick-add-picks">
         <ProjectPick repos={draft.repos} />
+        {supportsWorktree && <TaskWorktreeChoice checked={worktree} onChange={(worktree) => useQuickAdd.setState({ worktree })} disabled={busy} />}
         <ExecutorPick agent={draft.agent} squadId={squadId} />
         {providersSupported && agent && !squadId && <ProviderPicker agent={agent} value={providerId} onChange={() => {}} placement="below" />}
       </div>

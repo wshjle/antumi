@@ -211,7 +211,11 @@ export class ConversationService {
   }
   refreshDelegation(id: string): void { const conversation = this.store.get(id); if (conversation) this.changed(conversation) }
   private delegationAvailable: ((id: string) => boolean) | null = null
-  setDelegationAvailable(available: (id: string) => boolean): void { this.delegationAvailable = available }
+  private worktreeCallsAllowed: (conversation: Conversation) => boolean = () => true
+  setDelegationAvailable(available: (id: string) => boolean, worktreeCallsAllowed: (conversation: Conversation) => boolean = () => true): void {
+    this.delegationAvailable = available
+    this.worktreeCallsAllowed = worktreeCallsAllowed
+  }
   private callCleanup: ((id: string) => Promise<void>) | null = null
   setCallCleanup(cleanup: (id: string) => Promise<void>): void { this.callCleanup = cleanup }
   // Refuses a start or a message the conversation may not take now. byUser: the user's own doing,
@@ -2185,8 +2189,9 @@ export class ConversationService {
     const tool = (name: string) => adapterOf(agent).mcpToolName?.(name) ?? name
     const notes = [profile ? `你是用户配置的智能体「${profile.name}」。\n${profile.instructions}` : '']
     if (!this.automaticInvestigation?.owns(conversation.id) && this.delegationAvailable?.(conversation.id) && !conversation.parentConversationId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && !isHelper(conversation)) {
-      notes.push(agentCallsNote(tool, this.agentMemory ? MEMORY_NOTE_TOOL : null))
-      notes.push(teamCallsNote(tool))
+      const worktrees = this.worktreeCallsAllowed(conversation)
+      notes.push(agentCallsNote(tool, this.agentMemory ? MEMORY_NOTE_TOOL : null, worktrees))
+      if (worktrees) notes.push(teamCallsNote(tool))
     }
     if (memory) notes.push(memory)
     return notes.filter(Boolean).join('\n\n')

@@ -281,7 +281,7 @@ function RedoButton({ task, labelled }: { task: Task; labelled: boolean }) {
         aria-label={t('TaskActions.redo')}
         aria-haspopup="dialog"
         aria-expanded={open}
-        data-tooltip={inPlace ? t('TaskActions.redoFromScratchSaveThisAttemptSChanges') : t('TaskActions.discardThisResultAndCreateASuccessorTask')}
+        data-tooltip={task.worktree === false ? t('TaskActions.redoInProject') : inPlace ? t('TaskActions.redoFromScratchSaveThisAttemptSChanges') : t('TaskActions.discardThisResultAndCreateASuccessorTask')}
         data-tooltip-align={labelled ? 'start' : undefined}
         onClick={() => setOpen((current) => !current)}
       >
@@ -292,7 +292,9 @@ function RedoButton({ task, labelled }: { task: Task; labelled: boolean }) {
         <Popover label={t('TaskActions.redoTask')} onClose={close}>
           <div className="note-form">
             <p className="note-form-title">{t('TaskActions.redoFromScratch')}</p>
-            {inPlace ? (
+            {task.worktree === false ? (
+              <p className="menu-note">{t('TaskActions.redoInProject')}</p>
+            ) : inPlace ? (
               <p className="menu-note">{tr('TaskActions.agentStopsThisAttemptSChangesIncludingUncommitted', { value1: kept.length > 0 ? kept.join('、') : '…-try' })}</p>
             ) : (
               <p className="menu-note">{t('TaskActions.createATaskInheritingTheTitleDetailsProjects')}</p>

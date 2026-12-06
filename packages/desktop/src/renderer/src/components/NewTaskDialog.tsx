@@ -10,6 +10,7 @@ import { useInstalledAgents } from '../installed-agents'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { AgentQuotaHint, useRecommendation } from './AgentQuota'
 import { DependencyPicker } from './DependencyPicker'
+import { TaskWorktreeChoice } from './TaskWorktreeChoice'
 import { ProjectPicker } from './ProjectPicker'
 import { ImageStrip } from './ImageStrip'
 import { ImageViewer } from './ImageViewer'
@@ -46,6 +47,8 @@ export function NewTaskDialog() {
   const proposal = sourceDraft?.draft.task
   const [title, setTitle] = useState(draft?.title ?? '')
   const [repos, setRepos] = useState<string[]>(() => [...(draft?.repos ?? [])])
+  const supportsWorktree = useCore((s) => s.rpc?.features.includes('task-worktree-choice') ?? false)
+  const [worktree, setWorktree] = useState(draft?.worktree ?? false)
   const [agent, setAgent] = useState<AgentKind | null>(() => (draft ? draft.agent : defaultAgent(tasks, useCore.getState().conversations)))
   const providersSupported = useCore((state) => state.rpc?.features.includes('provider-selection-v2') ?? false)
   const defaults = usePreferences((state) => state.defaultProviders)
@@ -110,6 +113,7 @@ export function NewTaskDialog() {
       title: title.trim(),
       details: details.trim() ? details : undefined,
       repos,
+      ...(supportsWorktree ? { worktree } : {}),
       dependsOn,
       agent,
       ...(squadId ? { squadId } : providersSupported ? { launch: { ...proposedModel, modelProvider: providerId } } : {}),
@@ -244,6 +248,7 @@ export function NewTaskDialog() {
             onChange={setRepos}
             compact
           />
+          {supportsWorktree && <TaskWorktreeChoice checked={worktree} onChange={setWorktree} disabled={busy} />}
           <span className="new-task-agent-chip">
             <ChatPicker
               label={t('NewTaskDialog.assignee')}

@@ -5,6 +5,7 @@ import { AGENT_CALL_NOT_STARTED, AGENT_KINDS, ChatPermissionMode, agentCallOpen,
 import type { ConversationService } from './conversation-service'
 import { AgentProfileStore } from './agent-profile-store'
 import { delegationScopeNote, overlapping, resolveDelegationScope, sameScope } from './delegation-scope'
+import { TASK_IN_PLACE_NOTE } from './agent-prompt'
 import { committedHead, describeWorktreeOutcome, isGitCheckout, layOutDelegationWorktree, readWorktreeOutcome, worktreeMemberNote } from './delegation-worktree'
 import type { TrustedSetup } from './project-config'
 import { Rejection } from './rejection'
@@ -62,7 +63,7 @@ const failure = (error: unknown) => error instanceof Error ? error.message : Str
 const underway = (call: Pick<AgentCall, 'state'>) => ['starting', 'running', 'awaiting'].includes(call.state)
 const conversationRoots = (conversation: Conversation) => conversation.projectPaths.length ? conversation.projectPaths : [conversation.workspacePath]
 // What laying a member's worktree out takes: where Antumi keeps worktrees, and the project's setup.
-export type DelegationWorkspaces = { root: WorktreeRootsInput; setup: Pick<WorktreeSetup, 'requireTrusted' | 'setUp'> | null }
+export type DelegationWorkspaces = { allowed?: (parent: Conversation) => boolean; root: WorktreeRootsInput; setup: Pick<WorktreeSetup, 'requireTrusted' | 'setUp'> | null }
 // Holds the repository's lock for run, so no git operation of the user's runs in the source
 // meanwhile. The lock alone: `worktree add` touches refs and worktree records, not the source's
 // checkout, so an agent at work there (a dev server left running, say) is no reason to wait.
@@ -307,6 +308,7 @@ export class AgentProfileService {
   private async checkWorktreeSource(parent: Conversation, readOnly: boolean): Promise<string> {
     if (readOnly) throw new Rejection('invalid-params', '只读委派不需要独立 worktree')
     if (!this.workspaces) throw new Rejection('delegation-worktree-unavailable', '这个 core 不支持 worktree 委派')
+    if (this.workspaces.allowed?.(parent) === false) throw new Rejection('delegation-worktree-unavailable', '这个任务在项目原目录运行，委派请使用共享工作区')
     const writable = this.writableProjects(parent)
     const source = writable[0]
     if (writable.length !== 1 || !source || !(await isGitCheckout(source))) throw new Rejection('invalid-params', 'worktree 委派只支持恰好一个可写的 Git 项目；多项目、非 Git 目录或没有项目的会话请用 shared')
@@ -697,8 +699,9 @@ export class AgentProfileService {
       ? `\n\n其他会话还有这些命令留在后台运行（端口、数据库这类资源是共用的），不要停止或重启：\n${listed}`
       : `\n\n这些目录里还有其他会话留在后台运行的命令，修改文件时留意它们，不要停止或重启：\n${listed}`
     const where = isolated ? `\n\n${worktreeMemberNote(isolated, isolated.setupFailures)}` : call.scope ? `\n\n${delegationScopeNote(call.scope, conversationRoots(parent)[0] ?? parent.workspacePath)}` : ''
+    const shared = this.workspaces?.allowed?.(parent) === false ? `\n\n${TASK_IN_PLACE_NOTE}` : ''
     const reads = call.readOnly ? '这次只读：只阅读、分析和审查，可以运行不改动项目的命令（查看、检索、类型检查这类），不要修改、新建或删除文件，也不要提交、切换分支或运行会写入项目的命令。需要改动时在结果里写明，由主会话安排。' : ''
-    const task = `这是一个由主会话委派的子任务。仅完成以下工作，返回具体结果、证据和验证情况。${reads}需要用户批准的操作仍通过正常审批处理。不要继续委派，也不要把后续事项记进用户待办；交给主会话汇总。${note}${where}\n\n${call.instruction}`
+    const task = `这是一个由主会话委派的子任务。仅完成以下工作，返回具体结果、证据和验证情况。${reads}需要用户批准的操作仍通过正常审批处理。不要继续委派，也不要把后续事项记进用户待办；交给主会话汇总。${note}${where}${shared}\n\n${call.instruction}`
     return call.attempt > 0 && call.resumedFrom ? resumePrompt(call.resumedFrom, task) : task
   }
   // On a turn, waiting on the user or starting. A command or subagent left running in the background

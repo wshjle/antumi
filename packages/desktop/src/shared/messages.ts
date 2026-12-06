@@ -7048,6 +7048,8 @@ export const MESSAGES = {
     "zh": "未知模型",
     "en": "Unknown model"
   },
+  "NewTaskDialog.worktreeHint": {"zh": "勾选后为 Git 项目创建独立分支和 worktree。未勾选时，任务直接在所选目录的当前分支上工作。", "en": "Create a separate branch and worktree for each Git project. Leave unchecked to work on the current branch in the selected folder."},
+  "TaskStarts.projectFolder": {"zh": "项目原目录", "en": "Project folder"},
   "NewTaskDialog.createdManually": {
     "zh": "手动创建",
     "en": "Created manually"
@@ -9508,8 +9510,8 @@ export const MESSAGES = {
     "en": "Development permissions apply after plan approval."
   },
   "SquadLaunchDialog.thisProjectIsNotAGitRepositoryChanges": {
-    "zh": "此项目不是 Git 仓库，修改会直接写入原目录。",
-    "en": "This project is not a Git repository. Changes are written directly to the original directory."
+    "zh": "修改会直接写入项目原目录。",
+    "en": "Changes are written directly to the project folder."
   },
   "SquadLaunchDialog.createADevelopmentSquadFirst": {
     "zh": "先创建团队",
@@ -10044,6 +10046,7 @@ export const MESSAGES = {
     "zh": "重做",
     "en": "Redo"
   },
+  "TaskActions.redoInProject": {"zh": "任务回到「未执行」，已有改动保留在项目当前目录。", "en": "Return the task to Pending and keep existing changes in the project folder."},
   "TaskActions.redoFromScratchSaveThisAttemptSChanges": {
     "zh": "重做：从头再来，这次的改动另存到一个分支",
     "en": "Redo from scratch; save this attempt's changes on another branch"

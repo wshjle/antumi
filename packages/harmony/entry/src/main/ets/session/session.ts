@@ -759,6 +759,7 @@ export class Session {
   async createTask(options: NewTask): Promise<Task | null> {
     const launch: JsonRecord = { modelProvider: options.modelProvider, model: options.model, effort: options.effort }
     const params: JsonRecord = { title: options.title, repos: options.repos, agent: options.agent, launch: launch }
+    if (options.worktree !== undefined) params['worktree'] = options.worktree
     if (options.details.length > 0) params['details'] = options.details
     return this.keepTask(await this.call('tasks.create', params))
   }
@@ -1407,6 +1408,7 @@ export interface StartOptions {
 }
 
 export interface NewTask {
+  worktree?: boolean
   title: string
   details: string
   repos: string[]

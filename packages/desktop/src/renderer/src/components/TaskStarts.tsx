@@ -178,6 +178,7 @@ function StartRecord({ repo, named }: { repo: TaskRepo & { start: NonNullable<Ta
 // additional project may instead be one the agent only reads, with no branch at all.
 export function TaskStarts({ task }: { task: Task }) {
   const supported = useTaskStartSupported()
+  const launching = useCore((s) => s.startingTasks.includes(task.id))
   const referable = useCore((s) => s.rpc?.features.includes('task-references') ?? false)
   const [options, setOptions] = useState<readonly RepoStartOptions[]>([])
   // Read again when what they depend on changes: the repos, their branches, the dependencies.
@@ -198,6 +199,14 @@ export function TaskStarts({ task }: { task: Task }) {
   const rows = task.repos.flatMap((repo, index) => {
     const option = options.find((each) => each.path === repo.path)
     const additional = referable && index > 0
+    if (task.worktree === false) {
+      const label = option?.current ? t('TaskStarts.projectSCurrentBranch', { value1: option.current }) : t('TaskStarts.projectFolder')
+      return [<Row key={repo.path} repo={repo} named={named}>
+        <span>{label}</span>
+        {additional && <label className="chat-draft-worktree"><input type="checkbox" checked={Boolean(repo.reference)} disabled={checkEditReference(task, repo, launching) !== null}
+          onChange={(event) => void updateTask(task.id, { references: [{ path: repo.path, reference: event.target.checked }] })} />{t('TaskStarts.reference')}</label>}
+      </Row>]
+    }
     if (repo.start && !repo.reference) return [<StartRecord key={repo.path} repo={{ ...repo, start: repo.start }} named={named} />]
     if (!option || repo.branch || (!option.git && !additional)) return []
     return [<StartPicker key={repo.path} task={task} repo={repo} option={option} named={named} additional={additional && !repo.worktreePath} />]

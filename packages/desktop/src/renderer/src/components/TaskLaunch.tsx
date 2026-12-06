@@ -47,14 +47,14 @@ export function useEditsInPlace(task: Task, enabled = true): boolean {
   const rpc = useCore((s) => s.rpc)
   const [inPlace, setInPlace] = useState(false)
   useEffect(() => {
-    if (!enabled || !rpc?.features.includes('task-start')) return
+    if (!enabled || task.worktree === false || !rpc?.features.includes('task-start')) return
     let current = true
     rpc.call('tasks.startOptions', { id: task.id }).then((repos) => {
       if (current) setInPlace(repos.some((repo) => !repo.git && !task.repos.find((each) => each.path === repo.path)?.reference))
     }, () => {})
     return () => { current = false }
-  }, [enabled, rpc, task.id, task.repos])
-  return inPlace
+  }, [enabled, rpc, task.id, task.repos, task.worktree])
+  return task.worktree === false || inPlace
 }
 
 // The model and effort the task starts in, kept on the task as they are picked. The default model

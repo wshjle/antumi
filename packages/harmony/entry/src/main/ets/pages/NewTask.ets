@@ -19,6 +19,8 @@ export function NewTaskBuilder(name: string, param: Object) {
 struct NewTaskPage {
   @StorageProp(PALETTE_KEY) colors: PaletteColors = currentColors();
   @StorageProp(LOCKED_KEY) locked: boolean = false;
+  @State supportsWorktree: boolean = false;
+  @State worktree: boolean = false;
   @State title: string = '';
   @State details: string = '';
   @State projects: string[] | null = null;
@@ -38,6 +40,7 @@ struct NewTaskPage {
 
   private async load(): Promise<void> {
     if (this.session === null) return;
+    this.supportsWorktree = this.session.welcome?.features.includes('task-worktree-choice') ?? false;
     const projects = await this.session.recentProjects();
     this.projects = projects;
     if (this.picked.length === 0 && projects.length > 0) this.picked = [projects[0]];
@@ -71,7 +74,7 @@ struct NewTaskPage {
     confirmTap();
     this.busy = true;
     const task = await session.createTask({
-      title: this.title.trim(), details: this.details.trim(), repos: this.picked, agent: agent,
+      title: this.title.trim(), details: this.details.trim(), repos: this.picked, agent: agent, worktree: this.supportsWorktree ? this.worktree : undefined,
       modelProvider: this.pick.provider, model: this.pick.pickedModel(), effort: this.pick.pickedEffort()
     });
     this.busy = false;
@@ -226,6 +229,13 @@ struct NewTaskPage {
             }
             .alignItems(HorizontalAlign.Start)
             .width('100%')
+            if (this.supportsWorktree) {
+              Row({ space: Space.sm }) {
+                Checkbox().select(this.worktree).onChange((checked: boolean) => { this.worktree = checked; })
+                  .accessibilityText($r('app.string.new_worktree'))
+                Text($r('app.string.new_worktree')).fontColor(this.colors.text)
+              }
+            }
             Button($r('app.string.create_task'))
               .height(46)
               .fontSize(15)

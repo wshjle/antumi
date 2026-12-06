@@ -74,7 +74,8 @@ export function DelegationDialog({ conversation, onClose, onHistory, initial }: 
   // conversation has one writable project to branch from. Core checks the rest (committed, git).
   // Not for a caller that may only read now: its members read too, and core would refuse.
   const callerReads = Boolean(conversation.workspaceReadOnly || conversation.planOnly) || ['plan', 'readOnly'].includes(conversation.chatOptions?.permissionMode ?? '')
-  const worktreeOffered = edits && !callerReads && (rpc?.features.includes('delegation-worktree') ?? false)
+  const taskAllowsWorktrees = useCore((s) => !conversation.taskId || s.tasks[conversation.taskId]?.worktree !== false)
+  const worktreeOffered = taskAllowsWorktrees && edits && !callerReads && (rpc?.features.includes('delegation-worktree') ?? false)
     && conversation.projectPaths.filter((project) => !(conversation.referencePaths ?? []).includes(project)).length === 1
   const dispatch = async () => {
     if (!rpc || busy || !selected || !goal.trim() || conversation.archivedAt != null) return

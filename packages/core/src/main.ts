@@ -12,7 +12,7 @@ import { SourceQuestionLoop } from './source-question-loop'
 import { SourceQuestionStore } from './source-question-store'
 import { git as readGit, gitOrNull } from './git-changes'
 import { linksFor } from './pull-request-readers'
-import type { WorkFailureNotice } from '@antumi/protocol'
+import type { Conversation, WorkFailureNotice } from '@antumi/protocol'
 import { SquadCallService } from './squad-call-service'
 import { SquadCallStore } from './squad-call-store'
 import { DelegationDeliveryService } from './delegation-delivery-service'
@@ -759,7 +759,8 @@ conversations.setDelegationStatus((id) => {
   const teams = squadCalls?.summary(id)
   return !agents && !teams?.open ? undefined : { open: (agents?.open ?? 0) + (teams?.open ?? 0), awaiting: (agents?.awaiting ?? 0) + (teams?.awaiting ?? 0), writing: agents?.writing ?? false }
 })
-conversations.setDelegationAvailable((id) => profiles.delegates(id) || Boolean(squadCalls?.targets(id).length))
+const worktreeCallsAllowed = (parent: Conversation) => !parent.taskId || service.get(parent.taskId).worktree !== false
+conversations.setDelegationAvailable((id) => profiles.delegates(id) || Boolean(squadCalls?.targets(id).length), worktreeCallsAllowed)
 
 const terminals = new TerminalService(paths.database, daemon, (list) => server?.broadcast('terminals.changed', { terminals: list }), Date.now, new ShellPrompt(path.join(paths.home, 'shell')))
 // Looked for where the daemon looks: it was started with the same PATH as core.
@@ -884,7 +885,7 @@ const projectConfigs = new ProjectConfigStore(paths.projectTrust)
 const worktreeSetup = new WorktreeSetup(projectConfigs, terminals)
 service.setWorktreeSetup(worktreeSetup)
 conversations.setWorktreeSetup(worktreeSetup)
-profiles.setWorkspaces({ root: worktreeRoots, setup: worktreeSetup })
+profiles.setWorkspaces({ root: worktreeRoots, setup: worktreeSetup, allowed: worktreeCallsAllowed })
 squadCalls = new SquadCallService(new SquadCallStore(paths.database), service, squads, conversations, profiles, {
   changed: (call) => { server?.broadcast('squadCalls.changed', { call }); conversations.refreshDelegation(call.parentId); delegationDelivery?.tick() },
   disabled: () => chatSettings.current().disabledAgents ?? [],

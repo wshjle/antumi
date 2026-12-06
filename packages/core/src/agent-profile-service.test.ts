@@ -770,6 +770,17 @@ describe('reusable agent roles and delegated work', () => {
       parentId = (await chats.create('claude', [repo], false, { permissionMode: 'ask' })).id
     })
 
+    it('only permits shared delegations when the task uses its project checkout', async () => {
+      profiles.setWorkspaces({ root: path.join(root, 'worktrees'), setup: null, allowed: () => false })
+      const before = git(repo, 'worktree', 'list', '--porcelain')
+      await expect(profiles.dispatch(parentId, developer.id, 'Edit', 'wt', 'worktree')).rejects.toMatchObject({ reason: 'delegation-worktree-unavailable' })
+      const shared = await profiles.dispatch(parentId, developer.id, 'Edit', 'here', 'shared')
+      await waitFor(() => store.call(shared.id).state === 'running')
+      expect(chats.get(shared.conversationId).workspacePath).toBe(realpathSync(repo))
+      expect(firstMessage(shared.conversationId)).toContain('不要创建 worktree')
+      expect(git(repo, 'worktree', 'list', '--porcelain')).toBe(before)
+    })
+
     it('works beside other members and the caller, on a branch from the caller\'s commit, and reports what git holds', async () => {
       const head = git(repo, 'rev-parse', 'HEAD')
       const first = await profiles.dispatch(parentId, developer.id, 'Rename the module', 'wt-1', 'worktree')

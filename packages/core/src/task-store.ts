@@ -584,11 +584,25 @@ export const MIGRATIONS = [
   // A read-only member no mode fences (Conversation.readOnlyByInstruction).
   `ALTER TABLE conversations ADD COLUMN read_only_by_instruction INTEGER NOT NULL DEFAULT 0;`,
   `CREATE TABLE agent_profile_avatars (id TEXT PRIMARY KEY REFERENCES agent_profiles(id) ON DELETE CASCADE, data TEXT NOT NULL);`,
-  `CREATE TABLE squad_avatars (id TEXT PRIMARY KEY REFERENCES squads(id) ON DELETE CASCADE, data TEXT NOT NULL);`
+  `CREATE TABLE squad_avatars (id TEXT PRIMARY KEY REFERENCES squads(id) ON DELETE CASCADE, data TEXT NOT NULL);`,
+  // Existing tasks, including pending ones, keep their original workspace policy.
+  `ALTER TABLE tasks ADD COLUMN worktree INTEGER NOT NULL DEFAULT 1;`,
+  `ALTER TABLE conversations ADD COLUMN work_ended_at INTEGER;
+   UPDATE conversations SET work_ended_at = (
+     SELECT MAX(at) FROM (
+       SELECT COALESCE(imported.imported_through, message.created_at) AS at
+         FROM conversation_messages AS message
+         JOIN conversation_stages AS stage ON stage.id = message.stage_id
+         LEFT JOIN session_imports AS imported ON stage.session_id IS NULL
+           AND imported.agent = stage.agent AND imported.conversation_id = stage.conversation_id
+         WHERE message.conversation_id = conversations.id AND message.role = 'assistant' AND message.complete = 1
+       UNION ALL SELECT json_extract(data, '$.endedAt') FROM agent_calls WHERE parent_id = conversations.id
+     )
+   );`
 ]
 
 
-const SELECT = `SELECT id, title, slug, details, status, agent, squad_id AS squadId,
+const SELECT = `SELECT id, title, slug, details, status, worktree, agent, squad_id AS squadId,
   derived_from AS derivedFrom, abandon_reason AS abandonReason, source, source_snapshot AS sourceSnapshot, channel_source AS channelSource, images,
   awaiting_input AS awaitingInput, auto_run AS autoRun, plan, launch, attempts,
   source_investigation_conversation_id AS sourceInvestigationConversationId,
@@ -605,6 +619,7 @@ const TaskRow = Task.omit({
   channelSource: true,
   images: true,
   awaitingInput: true,
+  worktree: true,
   autoRun: true,
   sourceInvestigationOnly: true,
   plan: true,
@@ -616,6 +631,7 @@ const TaskRow = Task.omit({
   channelSource: z.string().nullable(),
   images: z.string().nullable(),
   awaitingInput: z.number(),
+  worktree: z.number(),
   autoRun: z.number(),
   sourceInvestigationOnly: z.number(),
   plan: z.string().nullable(),
@@ -679,6 +695,7 @@ export type TaskPatch = Partial<
     | 'attempts'
     | 'repos'
     | 'dependsOn'
+    | 'worktree'
     | 'autoRun'
   >
 >
@@ -802,6 +819,7 @@ export class TaskStore {
       channelSource: parseColumn(TaskChannelSource, row.channelSource, `channel source of task ${row.id}`),
       images: parseColumn(TaskImages, row.images, `images of task ${row.id}`) ?? [],
       awaitingInput: row.awaitingInput !== 0,
+      worktree: row.worktree !== 0,
       autoRun: row.autoRun !== 0,
       sourceInvestigationOnly: row.sourceInvestigationOnly !== 0,
       plan: parseColumn(TaskPlan, row.plan, `plan of task ${row.id}`),
@@ -869,12 +887,12 @@ export class TaskStore {
     return this.many(`${SELECT} WHERE json_extract(channel_source, '$.channelId') = ? AND json_extract(channel_source, '$.tenant') = ? AND json_extract(channel_source, '$.place') = ? AND json_extract(channel_source, '$.messageId') = ?`, source.channelId, source.tenant, source.place, source.messageId)[0] ?? null
   }
 
-  create(title: string, initial: Pick<TaskPatch, 'details' | 'repos' | 'channelSource' | 'images' | 'agent' | 'squadId' | 'source' | 'sourceSnapshot' | 'launch' | 'dependsOn'> = {}, link?: TaskCreationLink): Task {
+  create(title: string, initial: Pick<TaskPatch, 'worktree' | 'details' | 'repos' | 'channelSource' | 'images' | 'agent' | 'squadId' | 'source' | 'sourceSnapshot' | 'launch' | 'dependsOn'> = {}, link?: TaskCreationLink): Task {
     const id = link?.id ?? randomUUID()
     const at = this.now()
     this.transaction(() => {
-      this.db.prepare(`INSERT INTO tasks (id, title, details, channel_source, status, created_at, updated_at, agent, squad_id, images, source, source_snapshot, launch)
-        VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, title, initial.details ?? '', initial.channelSource ? JSON.stringify(initial.channelSource) : null, at, at, initial.agent ?? null, initial.squadId ?? null, JSON.stringify(initial.images ?? []), initial.source ? JSON.stringify(initial.source) : null, initial.sourceSnapshot ? JSON.stringify(initial.sourceSnapshot) : null, JSON.stringify(initial.launch ?? {}))
+      this.db.prepare(`INSERT INTO tasks (id, title, details, channel_source, worktree, status, created_at, updated_at, agent, squad_id, images, source, source_snapshot, launch)
+        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, title, initial.details ?? '', initial.channelSource ? JSON.stringify(initial.channelSource) : null, Number(initial.worktree ?? true), at, at, initial.agent ?? null, initial.squadId ?? null, JSON.stringify(initial.images ?? []), initial.source ? JSON.stringify(initial.source) : null, initial.sourceSnapshot ? JSON.stringify(initial.sourceSnapshot) : null, JSON.stringify(initial.launch ?? {}))
       for (const [position, repo] of (initial.repos ?? []).entries()) {
         this.db.prepare('INSERT INTO task_repos (task_id, position, path, worktree_path, branch, start_ref, is_reference) VALUES (?, ?, ?, ?, ?, ?, ?)')
           .run(id, position, repo.path, repo.worktreePath, repo.branch, repo.startRef, repo.reference ? 1 : 0)
@@ -969,6 +987,10 @@ export class TaskStore {
       if (patch.awaitingInput !== undefined) {
         sets.push('awaiting_input = ?')
         values.push(Number(patch.awaitingInput))
+      }
+      if (patch.worktree !== undefined) {
+        sets.push('worktree = ?')
+        values.push(Number(patch.worktree))
       }
       if (patch.autoRun !== undefined) {
         sets.push('auto_run = ?')

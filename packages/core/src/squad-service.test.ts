@@ -1077,19 +1077,25 @@ describe('squad execution', () => {
     await expect(service.start(task.id)).rejects.toMatchObject({ reason: 'dependencies-unfinished' })
   })
 
-  it('keeps independent worktrees for multiple repositories and shares them with the member', async () => {
+  it.each([false, true])('shares the selected checkout for each project with squad members (worktree=%s)', async (worktree) => {
     const repoPaths = ['api', 'web'].map((name) => {
       const repo = path.join(root, name); mkdirSync(repo); writeFileSync(path.join(repo, 'README.md'), name)
       execFileSync('git', ['init', '-q', repo]); execFileSync('git', ['-C', repo, 'add', 'README.md'])
       execFileSync('git', ['-C', repo, '-c', 'user.name=test', '-c', 'user.email=test@test', 'commit', '-qm', 'initial'])
       return repo
     })
-    service.update({ id: taskId, repos: repoPaths })
+    taskId = service.create({ title: 'Multi-project task', repos: repoPaths, squadId: squad.id, worktree }).id
     await start(); await dispatch(id(2)); await releaseLeader()
     const task = service.get(taskId)
-    expect(task.repos.every((repo) => repo.worktreePath && repo.worktreePath !== repo.path)).toBe(true)
-    expect(new Set(task.repos.map((repo) => repo.worktreePath)).size).toBe(2)
-    expect(chats.get(current().works[0]!.conversationId!).projectPaths).toEqual(task.repos.map((repo) => repo.worktreePath))
+    for (const repo of task.repos) {
+      const listing = execFileSync('git', ['-C', repo.path, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' })
+      expect(listing.match(/^worktree /gm)).toHaveLength(worktree ? 2 : 1)
+      if (worktree) expect(repo.worktreePath).toBeTruthy()
+      else expect(repo.worktreePath).toBeNull()
+    }
+    const folders = task.repos.map((repo) => repo.worktreePath ?? repo.path)
+    expect(chats.get(leaderId()).projectPaths).toEqual(folders)
+    expect(chats.get(current().works[0]!.conversationId!).projectPaths).toEqual(folders)
   })
 
   it('transfers a waiting plan without authorizing the original planner to execute', async () => {

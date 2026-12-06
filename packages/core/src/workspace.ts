@@ -5,6 +5,7 @@ import { isFinished, shortTaskId, type RepoStartOptions, type Task, type TaskRep
 import { Rejection } from './rejection'
 import { repoStartOptions, resolveStart } from './task-start'
 import { execFileAsync } from './hidden-exec'
+import type { WorktreeRootsInput } from './worktree-roots'
 import { removeGitWorktree } from './git-workspaces'
 
 
@@ -168,16 +169,19 @@ async function addWorktree(topLevel: string, worktreePath: string, args: readonl
   await worktreeGit(topLevel, ['worktree', 'add', ...args])
 }
 
-// Each git repo gets its own worktree on the task's branch, under one task directory.
-// The agent works in the primary worktree and gets the others as additional directories. A
-// reference project is read where it is, git repo or not. Any other plain folder runs in place, so
-// it can only be a task's sole repo.
 const isReference = (repo: TaskRepo, index: number) => index > 0 && Boolean(repo.reference)
 
+// An in-place task never needs the worktree disk, even if a custom root is offline.
+async function taskWorktreeRoot(task: Pick<Task, 'id' | 'repos' | 'worktree'>, roots: WorktreeRootsInput): Promise<string | null> {
+  if (task.worktree === false) return null
+  return typeof roots === 'string' ? roots : roots.forId(task.id, task.repos.map((repo) => repo.worktreePath))
+}
+
+// The primary project is the agent's cwd. Additional writable and reference directories stay distinct.
 export async function prepareWorkspace(
-  task: Pick<Task, 'id' | 'title' | 'repos' | 'source'> & Partial<Pick<Task, 'slug'>>,
+  task: Pick<Task, 'id' | 'title' | 'repos' | 'source' | 'worktree'> & Partial<Pick<Task, 'slug'>>,
   dependencies: readonly Pick<Task, 'repos'>[],
-  worktreesRoot: string,
+  roots: WorktreeRootsInput,
   at = Date.now(),
   pinnedStarts: ReadonlyMap<string, string> = new Map()
 ): Promise<Workspace> {
@@ -186,7 +190,8 @@ export async function prepareWorkspace(
   const slug = task.slug ?? branchSlug(task.title)
   const key = task.source ? branchKey(task.source.key) : ''
   const branch = `antumi/${key ? `${key}-` : ''}${shortId}${slug ? `-${slug}` : ''}`
-  const taskDir = path.join(worktreesRoot, shortId)
+  const worktreesRoot = await taskWorktreeRoot(task, roots)
+  const taskDir = worktreesRoot && path.join(worktreesRoot, shortId)
   const multi = task.repos.length > 1
 
   const resolved: { repo: TaskRepo; topLevel: string | null; reference: boolean }[] = []
@@ -196,7 +201,7 @@ export async function prepareWorkspace(
     }
     const topLevel = await gitTopLevel(repo.path)
     const reference = isReference(repo, index)
-    if (multi && !topLevel && !reference) {
+    if (taskDir && multi && !topLevel && !reference) {
       throw new Rejection('repo-not-git', `every repo of a multi-repo task must be a git repo: ${repo.path}`)
     }
     resolved.push({ repo, topLevel, reference })
@@ -207,14 +212,14 @@ export async function prepareWorkspace(
     throw new Rejection('repo-duplicate', 'two entries point into the same git repo')
   }
 
-  const stackable = await dependencyBranches(dependencies)
+  const stackable = taskDir ? await dependencyBranches(dependencies) : new Map<string, string[]>()
   // Reordering must not let a newly added repo claim a retained worktree's name.
   const taken = new Set(task.repos.flatMap((repo) => repo.worktreePath ? [path.basename(repo.worktreePath)] : []))
   const entries: WorkspaceEntry[] = []
   for (const { repo, topLevel, reference } of resolved) {
     const name = repo.worktreePath ? path.basename(repo.worktreePath) : uniqueName(path.basename(topLevel ?? repo.path), taken)
     const { startRef } = repo
-    if (reference) {
+    if (!taskDir || reference) {
       entries.push({ name, source: repo.path, dir: repo.path, branch: null, base: null, startRef: null, start: null, topLevel, created: false, reference })
     } else if (repo.worktreePath && (await isDirectory(repo.worktreePath))) {
       entries.push({ name, source: repo.path, dir: repo.worktreePath, branch: repo.branch, base: null, startRef, start: repo.start, topLevel, created: false, reference })
@@ -244,7 +249,7 @@ export async function prepareWorkspace(
     }
   }
 
-  if (multi) {
+  if (taskDir && multi) {
     await mkdir(taskDir, { recursive: true })
   }
   const first = entries[0]
@@ -443,13 +448,14 @@ async function isAncestor(dir: string, branch: string): Promise<boolean> {
 // when that start is what the project has checked out. `refresh` moves an existing checkout to
 // the start as it is now; a planning conversation picked up again keeps reading what it read.
 export async function prepareRefineWorkspace(
-  task: Pick<Task, 'id' | 'repos'>,
+  task: Pick<Task, 'id' | 'repos' | 'worktree'>,
   dependencies: readonly Pick<Task, 'status' | 'repos'>[],
-  worktreesRoot: string,
+  roots: WorktreeRootsInput,
   { refresh = true, at = Date.now() }: { refresh?: boolean; at?: number } = {}
 ): Promise<RefineWorkspace> {
-  const stackable = await dependencyBranches(dependencies)
-  const root = planningRoot(worktreesRoot, task.id)
+  const worktreesRoot = await taskWorktreeRoot(task, roots)
+  const root = worktreesRoot && planningRoot(worktreesRoot, task.id)
+  const stackable = root ? await dependencyBranches(dependencies) : new Map<string, string[]>()
   const taken = new Set<string>()
   const dirs: string[] = []
   const starts = new Map<string, TaskStart>()
@@ -463,8 +469,8 @@ export async function prepareRefineWorkspace(
       references.add(repo.path)
       continue
     }
-    const topLevel = await gitTopLevel(repo.path)
-    if (!topLevel) {
+    const topLevel = root && await gitTopLevel(repo.path)
+    if (!root || !topLevel) {
       dirs.push(repo.path)
       continue
     }

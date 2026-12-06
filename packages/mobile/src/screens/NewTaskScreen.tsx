@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { StyleSheet, TextInput, View } from 'react-native'
-import { Folder, Plus } from 'lucide-react-native'
+import { Folder, GitBranch, Plus } from 'lucide-react-native'
 import { AgentPicker, ProjectsSheet, StartOptionsGroup, useStartOptions, useStartChoices } from '../components/pickers'
-import { Button, EmptyState, ListGroup, ListRow, Screen, confirmTap } from '../components/ui'
+import { Button, Chip, EmptyState, ListGroup, ListRow, Screen, confirmTap } from '../components/ui'
 import { t } from '../i18n'
 import { folderName } from '../labels'
 import { pop, push } from '../navigation'
-import { createTask } from '../session'
+import { createTask, useSession } from '../session'
 import { radius, space, type, useTheme } from '../theme'
 
 // A task to start later, from its page here or on the computer: written down now, run when ready.
@@ -18,6 +18,8 @@ export function NewTaskScreen() {
   const picked = chosen ?? (project ? [project] : [])
   const primary = picked[0] ?? null
   const options = useStartOptions(agent)
+  const supportsWorktree = useSession((s) => s.welcome?.features.includes('task-worktree-choice') ?? false)
+  const [worktree, setWorktree] = useState(false)
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
   const [busy, setBusy] = useState(false)
@@ -26,7 +28,7 @@ export function NewTaskScreen() {
     if (!primary || !agent || !title.trim()) return
     confirmTap()
     setBusy(true)
-    const task = await createTask({ title: title.trim(), details: details.trim(), repos: picked, agent, ...options?.picked })
+    const task = await createTask({ title: title.trim(), details: details.trim(), repos: picked, agent, ...(supportsWorktree ? { worktree } : {}), ...options?.picked })
     setBusy(false)
     if (task) {
       pop()
@@ -64,6 +66,7 @@ export function NewTaskScreen() {
         <ListRow leading={<Folder size={20} color={theme.accent} strokeWidth={1.8} />} title={primary ? folderName(primary) : '…'}
           subtitle={picked.length > 1 ? t('alsoProjects', { names: picked.slice(1).map(folderName).join('、') }) : primary} onPress={() => setPicking(true)} />
       </ListGroup>
+      {supportsWorktree && <Chip icon={GitBranch} label={t('newWorktree')} active={worktree} onPress={() => setWorktree(!worktree)} />}
       {picking && projects ? <ProjectsSheet projects={projects} picked={picked} onChange={setChosen} onClose={() => setPicking(false)} /> : null}
       <Button label={t('createTask')} kind="primary" icon={Plus} wide busy={busy} disabled={!primary || !agent || !title.trim()} onPress={() => void create()} />
     </Screen>

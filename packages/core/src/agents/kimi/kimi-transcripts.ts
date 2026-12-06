@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileTranscriptSource, type FileTranscriptParser } from '../../file-transcript-source'
 import { TranscriptBuilder, transcriptImages } from '../../transcript-builder'
 import { array, contentText, json, object, string, timestamp } from '../../transcript-values'
+import { normalizeKimiToolName, unwrapKimiContentParts } from './kimi-dialect'
 
 export const kimiHome = (env: NodeJS.ProcessEnv = process.env, home = os.homedir()) => env.KIMI_CODE_HOME || path.join(home, '.kimi-code')
 
@@ -31,10 +32,16 @@ export function kimiTranscripts(home: () => string = () => kimiHome()) {
         const event = object(row.event)
         const part = object(event.part)
         if (event.type === 'content.part') builder.assistant(string(event.uuid) || `part:${position}`, string(part.text) || string(part.think), at, part.type === 'think')
-        else if (event.type === 'tool.call') builder.tool(string(event.toolCallId), string(event.name), event.args, null, at, 'pending')
-        else if (event.type === 'tool.result') {
+        else if (event.type === 'tool.call') {
+          const rawName = string(event.name)
+          const resolved = rawName === 'Bash' || rawName === 'Shell'
+            ? 'commandExecution'
+            : normalizeKimiToolName(event.args, rawName, rawName) ?? rawName
+          builder.tool(string(event.toolCallId), resolved, event.args, null, at, 'pending')
+        } else if (event.type === 'tool.result') {
           const result = object(event.result)
-          builder.result(string(event.toolCallId), result.output, at, result.isError === true,
+          const unwrapped = unwrapKimiContentParts(result.output) ?? result.output
+          builder.result(string(event.toolCallId), unwrapped, at, result.isError === true,
             await transcriptImages(result.output, cwd, attachments, builder, at))
         }
       } else if (row.type === 'turn.end') builder.finish(row.status === 'failed' ? 'failed' : row.status === 'interrupted' ? 'interrupted' : 'completed')

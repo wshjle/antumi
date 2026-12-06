@@ -408,13 +408,99 @@ export const ChatItem = z.discriminatedUnion('kind', [
 ])
 export type ChatItem = z.infer<typeof ChatItem>
 
-// Antumi's own tools, as each agent names an MCP tool: Claude Code mcp__<server>__<tool>, Codex
-// <server>.<tool>. The server is `antumi` in every launch config.
+// Antumi's own tools, as each agent names an MCP tool: Claude Code mcp__<server>__<tool>,
+// Antigravity eager MCP mcp_<server>_<tool>, Codex <server>.<tool>. The server is `antumi`.
 export function antumiToolName(name: string): string | null {
   const server = RESERVED_MCP_SERVER_NAME
   if (name.startsWith(`mcp__${server}__`)) return name.slice(`mcp__${server}__`.length)
+  if (name.startsWith(`mcp_${server}_`)) return name.slice(`mcp_${server}_`.length)
   if (name.startsWith(`${server}.`)) return name.slice(`${server}.`.length)
   return null
+}
+
+// Deliverable artifacts an agent writes to its session artifact store for the user to inspect or
+// open: an actionable URL bookmark (*.url.json) or a user-facing Markdown document (*.md).
+export const ARTIFACT_URL_TOOL = 'artifactUrl'
+export const ARTIFACT_DOCUMENT_TOOL = 'artifactDocument'
+export const ARTIFACT_PREVIEW_EXTENSIONS: ReadonlySet<string> = new Set(['json', 'md'])
+
+export const ArtifactUrlInput = z.object({
+  path: z.string().trim().min(1).optional(),
+  url: z.string().trim().min(1).optional(),
+  title: z.string().trim().max(300).optional(),
+  description: z.string().trim().max(2000).optional(),
+  userFacing: z.boolean().optional()
+})
+export type ArtifactUrlRequest = {
+  path: string | null
+  url: string | null
+  title: string | null
+  description: string | null
+  userFacing: boolean | null
+}
+
+export const ArtifactDocumentInput = z.object({
+  path: z.string().trim().min(1).optional(),
+  title: z.string().trim().max(300).optional(),
+  summary: z.string().trim().max(2000).optional(),
+  content: z.string().optional(),
+  userFacing: z.boolean().optional(),
+  requestFeedback: z.boolean().optional()
+})
+export type ArtifactDocumentRequest = {
+  path: string | null
+  title: string | null
+  summary: string | null
+  content: string | null
+  userFacing: boolean | null
+  requestFeedback: boolean
+}
+
+export function isArtifactUrlTool(name: string): boolean {
+  return name === ARTIFACT_URL_TOOL
+}
+
+export function isArtifactDocumentTool(name: string): boolean {
+  return name === ARTIFACT_DOCUMENT_TOOL
+}
+
+export function isArtifactTool(name: string): boolean {
+  return name === ARTIFACT_URL_TOOL || name === ARTIFACT_DOCUMENT_TOOL
+}
+
+export function artifactUrlRequest(input: string | null | undefined, fallbackPath?: string): ArtifactUrlRequest {
+  let raw: unknown = null
+  try {
+    raw = input ? JSON.parse(input) : null
+  } catch {
+    raw = null
+  }
+  const parsed = ArtifactUrlInput.safeParse(raw).data
+  return {
+    path: parsed?.path || fallbackPath || null,
+    url: parsed?.url || null,
+    title: parsed?.title || null,
+    description: parsed?.description || null,
+    userFacing: parsed?.userFacing ?? null
+  }
+}
+
+export function artifactDocumentRequest(input: string | null | undefined, fallbackPath?: string): ArtifactDocumentRequest {
+  let raw: unknown = null
+  try {
+    raw = input ? JSON.parse(input) : null
+  } catch {
+    raw = null
+  }
+  const parsed = ArtifactDocumentInput.safeParse(raw).data
+  return {
+    path: parsed?.path || fallbackPath || null,
+    title: parsed?.title || null,
+    summary: parsed?.summary || null,
+    content: parsed?.content ?? null,
+    userFacing: parsed?.userFacing ?? null,
+    requestFeedback: parsed?.requestFeedback === true
+  }
 }
 
 // Shows the user a file the agent wrote, in the conversation: an HTML page or an SVG in a frame of

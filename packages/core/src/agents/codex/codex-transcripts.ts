@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { CODEX_IMAGE_GENERATION, CODEX_IMAGE_VIEW, CONTEXT_COMPACTED } from '@antumi/protocol'
+import { CODEX_IMAGE_GENERATION, CODEX_IMAGE_VIEW, CONTEXT_COMPACTED, knownAntumiToolName } from '@antumi/protocol'
 import { z } from 'zod'
 import { clip, type ChatItemBody } from '../../chat-items'
 import { findFiles, parseLine, readHead, readLines, SummaryCache, timeOf, titleOf, type Transcript, type TranscriptEntry, type TranscriptMessage, type TranscriptSource, type TranscriptSummary } from '../../agent-transcripts'
@@ -31,6 +31,7 @@ const Item = z.looseObject({
   content: z.array(Text).catch([]).optional(),
   summary_text: z.array(z.string()).catch([]).optional(),
   text: z.string().optional(),
+  review: z.string().nullish(),
   command: z.union([z.array(z.string()), z.string()]).optional(),
   parsed_cmd: z.array(z.looseObject({ type: z.string(), name: z.string().nullish(), path: z.string().nullish(), query: z.string().nullish() })).catch([]).optional(),
   aggregated_output: z.string().nullish(),
@@ -39,12 +40,17 @@ const Item = z.looseObject({
   status: z.string().optional(),
   changes: z.record(z.string(), z.looseObject({ type: z.string(), content: z.string().optional(), unified_diff: z.string().optional() })).catch({}).optional(),
   server: z.string().optional(),
+  namespace: z.string().nullish(),
   tool: z.string().optional(),
   arguments: z.unknown().optional(),
   result: z.looseObject({ content: z.array(Text).catch([]) }).nullish().catch(null),
+  content_items: z.array(Text).catch([]).optional(),
+  contentItems: z.array(Text).catch([]).optional(),
+  success: z.boolean().nullish(),
   error: z.unknown().optional(),
   query: z.string().nullish(),
   path: z.string().optional(),
+  prompt: z.string().nullish(),
   // An Extension item says what it was: a web search, or a picture drawn and saved.
   kind: z.string().optional(),
   revisedPrompt: z.string().nullish(),
@@ -58,7 +64,7 @@ const Args = z.record(z.string(), z.unknown()).catch({})
 const SCAFFOLDING = ['<', '# AGENTS.md', '# Context from my IDE setup', '# In app browser:', '# Browser comments:', '# Files mentioned by the user:', '# Diff comments:', '# Selected text:', '# Review findings:', 'You are Codex']
 
 function textOf(parts: ReadonlyArray<z.infer<typeof Text>> | undefined): string {
-  return (parts ?? []).flatMap((part) => (part.text ? [part.text] : part.type === 'image' || part.type === 'local_image' || part.type === 'input_image' ? ['[图片]'] : [])).join('\n').trim()
+  return (parts ?? []).flatMap((part) => (part.text ? [part.text] : part.type === 'image' || part.type === 'local_image' || part.type === 'input_image' || part.type === 'inputImage' ? ['[图片]'] : [])).join('\n').trim()
 }
 
 function userPrompt(payload: unknown): string | null {
@@ -127,7 +133,7 @@ function actions(item: Item) {
 
 function status(item: Item): 'done' | 'failed' | 'denied' | 'interrupted' {
   if (item.status === 'declined') return 'denied'
-  if (item.status === 'failed' || item.error) return 'failed'
+  if (item.status === 'failed' || item.error || item.success === false) return 'failed'
   if (item.status === 'in_progress' || item.status === 'inProgress') return 'interrupted'
   return item.exit_code !== null && item.exit_code !== undefined && item.exit_code !== 0 ? 'failed' : 'done'
 }
@@ -138,6 +144,14 @@ function itemBody(item: Item, id: string): ChatItemBody | null {
     case 'AgentMessage': {
       const text = textOf(item.content)
       return text ? { id: `m:${id}`, kind: 'assistant', text, streaming: false } : null
+    }
+    case 'EnteredReviewMode':
+    case 'enteredReviewMode':
+      return item.review?.trim() ? { id: `n:${id}`, kind: 'notice', level: 'info', text: `代码审查：${item.review.trim()}` } : null
+    case 'ExitedReviewMode':
+    case 'exitedReviewMode': {
+      const review = (item.review ?? item.text ?? '').trim()
+      return review ? { id: `m:${id}`, kind: 'assistant', text: review, streaming: false } : null
     }
     case 'Plan':
       return item.text?.trim() ? { id: `m:${id}`, kind: 'assistant', text: item.text, streaming: false } : null
@@ -178,6 +192,39 @@ function itemBody(item: Item, id: string): ChatItemBody | null {
         input: Object.keys(args).length ? clip(JSON.stringify(args, null, 2), 4000) : null,
         status: status(item),
         output: output ? clip(output) : null,
+        diffs: []
+      }
+    }
+    case 'DynamicToolCall':
+    case 'dynamicToolCall': {
+      const args = Args.parse(item.arguments ?? {})
+      const rawName = item.namespace ? `${item.namespace}.${item.tool ?? 'tool'}` : (item.tool ?? 'dynamicTool')
+      const name = knownAntumiToolName(rawName) ?? rawName
+      const first = Object.values(args).find((value) => typeof value === 'string')
+      const output = textOf(item.contentItems ?? item.content_items)
+      return {
+        id: `t:${id}`,
+        kind: 'tool',
+        name,
+        title: typeof first === 'string' ? first.split('\n')[0]! : '',
+        input: Object.keys(args).length ? clip(JSON.stringify(args, null, 2), 4000) : null,
+        status: status(item),
+        output: output ? clip(output) : null,
+        diffs: []
+      }
+    }
+    case 'CollabAgentToolCall':
+    case 'collabAgentToolCall': {
+      if (item.tool !== 'spawnAgent' && item.tool !== 'spawn_agent') return null
+      const prompt = item.prompt ?? ''
+      return {
+        id: `t:${id}`,
+        kind: 'tool',
+        name: 'spawnAgent',
+        title: prompt.split('\n')[0] ?? '',
+        input: prompt ? clip(JSON.stringify({ prompt }), 4000) : null,
+        status: status(item),
+        output: null,
         diffs: []
       }
     }

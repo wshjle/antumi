@@ -1,10 +1,11 @@
 import { stripAnsi } from '../../ansi-text'
 import type { ModelTokens, WorkFailureReason } from '@antumi/protocol'
 import { z } from 'zod'
-import { browserToolKind, ChatPermissionMode, CODEX_IMAGE_GENERATION, CODEX_IMAGE_VIEW, CONTEXT_COMPACTED, hasLeadingChatReference, takeImageMarkers, type ChatDecision, type ChatDiff, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatQuestion, type ChatReference, type ChatTodo, type ChatToolStatus, type ChatTurnActivity, type ChatTurnState } from '@antumi/protocol'
+import { browserToolKind, ChatPermissionMode, CODEX_IMAGE_GENERATION, CODEX_IMAGE_VIEW, CONTEXT_COMPACTED, hasLeadingChatReference, knownAntumiToolName, takeImageMarkers, type ChatDecision, type ChatDiff, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatQuestion, type ChatReference, type ChatTodo, type ChatToolStatus, type ChatTurnActivity, type ChatTurnState } from '@antumi/protocol'
 import { choiceDecisions, codexAnswerAllows, codexChoiceOf, codexChoices, type CodexChoice } from '../../approval-choices'
 import { describeBrowserTool, showBrowserInput } from '../../browser-tools'
 import { keepImageBlocks, markKeptImages, stripImageBytes } from '../../image-frames'
+import { buildElicitationFormContent, parseElicitationQuestions, readElicitationFormAnswers } from '../../mcp-elicitation'
 import { AntumiRequests } from '../../antumi-requests'
 import { messageText, steerRefusedText, type ChatAnswer, type ChatDriver, type ChatImageFile, type ChatOutgoing, type ChatPreferences, type ChatRecord, type ChatStageOptions, type StageMessage } from '../../chat-driver'
 import { ChatItems, clip, type UsageLimitHit } from '../../chat-items'
@@ -18,8 +19,8 @@ import { mergeUsageReports, type UsageReport } from '../../usage-source'
 import { referencePathIn } from '../../reference-paths'
 
 // Codex's app-server protocol (`codex app-server`): JSON-RPC over stdio without the jsonrpc field,
-// as codex-cli 0.156.1 speaks it. `codex app-server generate-ts` prints the full schema; this reads
-// only the part Antumi uses, loosely, since the server is marked experimental.
+// as codex-cli 0.156.1–0.174+ speaks it. `codex app-server generate-ts` prints the full schema; this
+// reads only the part Antumi uses, loosely, since the server is marked experimental.
 
 const MAX_PATCH = 50_000
 // How Antumi names itself to Codex, which keeps it as the originator of each thread it starts.
@@ -38,6 +39,7 @@ const Item = z.looseObject({
   type: z.string(),
   id: z.string(),
   text: z.string().optional(),
+  review: z.string().nullish(),
   summary: z.array(z.string()).catch([]).optional(),
   content: z.array(z.unknown()).catch([]).optional(),
   command: z.string().optional(),
@@ -62,9 +64,16 @@ const Item = z.looseObject({
     diff: z.string().catch('')
   })).catch([]).optional(),
   server: z.string().optional(),
+  namespace: z.string().nullish(),
   tool: z.string().optional(),
   arguments: z.unknown().optional(),
   result: z.unknown().optional(),
+  contentItems: z.array(z.looseObject({
+    type: z.string().optional(),
+    text: z.string().optional(),
+    imageUrl: z.string().optional()
+  })).nullish().catch(null),
+  success: z.boolean().nullish(),
   error: z.looseObject({ message: z.string().optional() }).nullish(),
   // The picture an imageView item looked at.
   path: z.string().optional(),
@@ -239,11 +248,28 @@ const CommandApproval = z.looseObject({
   availableDecisions: z.array(z.unknown()).nullish()
 }).catch({})
 const FileApproval = z.looseObject({ itemId: z.string().optional(), reason: z.string().nullish() }).catch({})
+const PermissionsApproval = z.looseObject({
+  itemId: z.string().optional(),
+  cwd: z.string().nullish(),
+  reason: z.string().nullish(),
+  permissions: z.looseObject({
+    network: z.looseObject({
+      enabled: z.boolean().nullish(),
+      allowedDomains: z.array(z.string()).nullish(),
+      deniedDomains: z.array(z.string()).nullish()
+    }).nullish(),
+    fileSystem: z.looseObject({
+      read: z.array(z.string()).nullish(),
+      write: z.array(z.string()).nullish()
+    }).nullish()
+  }).catch({})
+}).catch({ permissions: {} })
 const UserInput = z.looseObject({
   questions: z.array(z.looseObject({
     id: z.string(),
     header: z.string().catch(''),
     question: z.string().catch(''),
+    isOther: z.boolean().optional(),
     options: z.array(z.looseObject({ label: z.string(), description: z.string().nullish() })).nullish()
   })).catch([])
 }).catch({ questions: [] })
@@ -257,6 +283,18 @@ const McpToolApproval = z.looseObject({
     persist: z.array(z.string()).catch([]),
     tool_params_display: z.array(z.looseObject({ name: z.string().nullish(), display_name: z.string().nullish(), value: z.unknown() })).catch([])
   })
+})
+const McpFormElicitation = z.looseObject({
+  serverName: z.string().min(1),
+  mode: z.enum(['form', 'openai/form', 'openaiForm']).optional(),
+  message: z.string(),
+  requestedSchema: z.looseObject({ properties: z.record(z.string(), z.unknown()) })
+})
+const McpUrlElicitation = z.looseObject({
+  serverName: z.string().min(1),
+  mode: z.literal('url'),
+  message: z.string().catch(''),
+  url: z.string().min(1)
 })
 const Decision = z.looseObject({ decision: z.unknown().optional(), answers: z.record(z.string(), z.unknown()).optional() })
 // userMcp: Antumi's mark, in the log, that the server was one of the user's it handed Codex.
@@ -273,8 +311,12 @@ type Pending = {
   denial: 'decline' | 'cancel'
   // An approval's answers, each with the decision sent back for it.
   choices?: CodexChoice[]
-  // An MCP tool call's: each choice's raw is the whole answer (an elicitation result).
+  // An MCP tool call's or permission grant's: each choice's raw is the whole answer.
   elicitation?: boolean
+  // An MCP server's form elicitation, answered as { action, content, _meta }.
+  elicitationForm?: ChatQuestion[]
+  // Explicit result sent when interrupting a pending request.
+  cancelResult?: unknown
 }
 
 type Sandbox = 'workspace-write' | 'read-only' | 'danger-full-access'
@@ -475,6 +517,13 @@ function mcpResult(item: Item, kept: readonly ChatImage[] = []): { text: string 
   return { text: taken.text || null, images: [...taken.images, ...kept] }
 }
 
+function dynamicToolResult(item: Item, kept: readonly ChatImage[] = []): { text: string | null; images: ChatImage[] } {
+  if (item.error?.message) return { text: item.error.message, images: [] }
+  const text = (item.contentItems ?? []).map((part) => part.text ?? '').filter(Boolean).join('\n')
+  const taken = takeImageMarkers(text)
+  return { text: taken.text || null, images: [...taken.images, ...kept] }
+}
+
 // How Codex writes an async question as plain text: its title, then a line per option.
 function plainQuestions(questions: ReadonlyArray<{ title: string; options?: string[] | null }>): string {
   return questions.map((question) => [question.title, ...(question.options ?? []).map((option) => `- ${option}`)].join('\n')).join('\n\n').trim()
@@ -524,9 +573,10 @@ export class CodexAppServer implements ChatDriver {
   private readonly meteredReports = new Set<string>()
   private threadUsage: z.infer<typeof TokenCount> | null = null
   private readonly pending = new Map<string, Pending>()
-  // Images an MCP result carried in its bytes and the store took, by item id, until the log names
-  // them instead (withKeptImages).
+  // Images an MCP or dynamic tool result carried in its bytes and the store took, by item id.
   private readonly keptImages = new Map<string, ChatImage[]>()
+  private readonly streamedOutputs = new Map<string, string>()
+  private readonly planDrafts = new Map<string, string>()
   private readonly unanswered = new Map<string, string | number>()
   // Requests to edit a reference project, declined without asking (ChatStageOptions.references).
   private readonly refused = new Map<string, string | number>()
@@ -832,7 +882,14 @@ export class CodexAppServer implements ChatDriver {
     if (!this.turn.turnId) throw new Rejection('chat-turn-not-started', 'the turn has not started yet')
     const cancels = [...this.pending.values()].filter((pending) => pending.kind !== 'plan').map((pending) => ({
       id: pending.rawId,
-      result: pending.kind === 'question' ? { answers: {} } : { decision: 'cancel' }
+      result: pending.cancelResult
+        ?? (pending.elicitationForm
+          ? { action: 'cancel', content: null, _meta: null }
+          : pending.kind === 'question'
+            ? { answers: {} }
+            : pending.elicitation
+              ? { action: 'cancel', content: null, _meta: null }
+              : { decision: 'cancel' })
     }))
     const request = { id: `antumi-interrupt-${this.interrupts + 1}`, method: 'turn/interrupt', params: { threadId: this.threadId, turnId: this.turn.turnId } }
     return [...cancels, request]
@@ -886,12 +943,14 @@ export class CodexAppServer implements ChatDriver {
     return startup.status === 'failed' && (startup.userMcp === true || (this.options.userMcp ?? []).some((server) => server.name === startup.name))
   }
 
-  // Stores the pictures an MCP result carries in its bytes (a screenshot), for the card to show.
+  // Stores the pictures an MCP or dynamic tool result carries in its bytes, for the card to show.
   private keepImages(item: Item): ChatImage[] {
     const keep = this.options.keepImage
+    if (!keep) return []
     const result = z.looseObject({ content: z.array(z.unknown()).catch([]) }).safeParse(item.result)
-    if (!keep || !result.success) return []
-    const kept = keepImageBlocks(result.data.content, keep)
+    const blocks = result.success ? result.data.content : Array.isArray(item.contentItems) ? item.contentItems : null
+    if (!blocks) return []
+    const kept = keepImageBlocks(blocks, keep)
     if (kept.length) this.keptImages.set(item.id, kept)
     return kept
   }
@@ -901,11 +960,19 @@ export class CodexAppServer implements ChatDriver {
     if (this.keptImages.size === 0 || frame.method !== 'item/completed') return frame
     const event = ItemEvent.safeParse(frame.params)
     const kept = event.success ? this.keptImages.get(event.data.item.id) : undefined
-    const result = event.success ? z.looseObject({ content: z.array(z.unknown()) }).safeParse(event.data.item.result) : null
-    if (!event.success || !kept || !result?.success) return frame
-    this.keptImages.delete(event.data.item.id)
-    const item = { ...event.data.item, result: { ...result.data, content: markKeptImages(result.data.content, kept) } }
-    return { ...frame, params: { ...event.data, item } }
+    if (!event.success || !kept) return frame
+    const result = z.looseObject({ content: z.array(z.unknown()) }).safeParse(event.data.item.result)
+    if (result.success) {
+      this.keptImages.delete(event.data.item.id)
+      const item = { ...event.data.item, result: { ...result.data, content: markKeptImages(result.data.content, kept) } }
+      return { ...frame, params: { ...event.data, item } }
+    }
+    if (Array.isArray(event.data.item.contentItems)) {
+      this.keptImages.delete(event.data.item.id)
+      const item = { ...event.data.item, contentItems: markKeptImages(event.data.item.contentItems, kept) }
+      return { ...frame, params: { ...event.data, item } }
+    }
+    return frame
   }
 
   takeMessages(): StageMessage[] {
@@ -1046,6 +1113,10 @@ export class CodexAppServer implements ChatDriver {
   }
 
   private answerBody(pending: Pending, answer: ChatAnswer): unknown {
+    if (pending.elicitationForm) {
+      if (answer.decision === 'deny') return { action: 'decline', content: null, _meta: null }
+      return { action: 'accept', content: buildElicitationFormContent(pending.elicitationForm, answer.answers), _meta: null }
+    }
     if (pending.kind === 'question') {
       const answers = answer.decision === 'deny' || !answer.answers ? {} : answer.answers
       return { answers: Object.fromEntries(Object.entries(answers).map(([question, labels]) => [question, { answers: labels }])) }
@@ -1204,6 +1275,35 @@ export class CodexAppServer implements ChatDriver {
         this.items.append(id, delta.data.delta)
         return
       }
+      case 'item/reasoning/summaryTextDelta':
+      case 'item/reasoning/textDelta': {
+        const delta = Delta.safeParse(params)
+        if (!delta.success || !delta.data.delta) return
+        const id = `r:${delta.data.itemId}`
+        if (!this.items.get(id)) this.items.put({ id, kind: 'reasoning', text: '', streaming: true }, at)
+        this.items.append(id, delta.data.delta)
+        return
+      }
+      case 'item/commandExecution/outputDelta': {
+        const delta = Delta.safeParse(params)
+        if (!delta.success || !delta.data.delta) return
+        const toolId = `t:${delta.data.itemId}`
+        const tool = this.items.get(toolId)
+        if (tool?.kind !== 'tool' || tool.status !== 'running') return
+        const prev = this.streamedOutputs.get(delta.data.itemId) ?? ''
+        const next = prev.length <= 25_000 ? prev + delta.data.delta : prev
+        this.streamedOutputs.set(delta.data.itemId, next)
+        this.items.put({ ...tool, output: clip(next) }, at)
+        return
+      }
+      case 'item/plan/delta': {
+        const delta = Delta.safeParse(params)
+        if (!delta.success || !delta.data.delta) return
+        const prev = this.planDrafts.get(delta.data.itemId) ?? ''
+        this.planDrafts.set(delta.data.itemId, prev + delta.data.delta)
+        this.state.set({ activity: '正在编写计划' })
+        return
+      }
       case 'thread/settings/updated': {
         const update = SettingsUpdated.safeParse(params)
         if (!update.success) return
@@ -1316,9 +1416,25 @@ export class CodexAppServer implements ChatDriver {
         if (asked.length) this.ask(item.id, asked, at)
         return
       }
+      case 'enteredReviewMode': {
+        const target = item.review?.trim()
+        if (!completed) this.state.set({ activity: target ? `审查：${target}` : '正在代码审查' })
+        else if (target) this.items.notice('info', `代码审查：${target}`, at, { id: `review:${item.id}` })
+        return
+      }
+      case 'exitedReviewMode': {
+        if (!completed) return
+        const review = item.review?.trim() ?? ''
+        if (!review) return
+        this.items.put({ id: `m:${item.id}`, kind: 'assistant', text: review, streaming: false }, at)
+        if (this.turn) this.turn.assistant = review
+        return
+      }
       case 'reasoning': {
         const text = [...(item.summary ?? []), ...(item.content ?? []).filter((part) => typeof part === 'string')].join('\n')
-        if (completed && text.trim()) this.items.put({ id: `r:${item.id}`, kind: 'reasoning', text, streaming: false }, at)
+        const earlier = this.items.get(`r:${item.id}`)
+        const final = text.trim() ? text : earlier?.kind === 'reasoning' ? earlier.text : ''
+        if (completed && final.trim()) this.items.put({ id: `r:${item.id}`, kind: 'reasoning', text: final, streaming: false }, at)
         return
       }
       case 'commandExecution': {
@@ -1328,6 +1444,9 @@ export class CodexAppServer implements ChatDriver {
         // Ended by the user's stop, Codex reports it failed: it was stopped, not a failure.
         const stopped = completed && [...this.stopsAsked.values()].includes(toolId)
         const background = earlier?.kind === 'tool' && earlier.background
+        const streamed = this.streamedOutputs.get(item.id)
+        if (completed) this.streamedOutputs.delete(item.id)
+        const rawOutput = item.aggregatedOutput || streamed || null
         this.items.put({
           id: toolId,
           kind: 'tool',
@@ -1339,7 +1458,7 @@ export class CodexAppServer implements ChatDriver {
           ...(completed && !stopped && (item.status === 'completed' || item.status === 'failed') ? {
             execution: { status: item.status, exitCode: item.exitCode ?? null }
           } : {}),
-          output: item.aggregatedOutput ? clip(item.aggregatedOutput) : null,
+          output: rawOutput ? clip(rawOutput) : null,
           diffs: [],
           ...(background ? { background: true, ...(earlier.stoppable ? { stoppable: true } : {}) } : {}),
           ...(stopped ? { stopReason: 'user' as const } : {})
@@ -1386,8 +1505,33 @@ export class CodexAppServer implements ChatDriver {
         }, at)
         return
       }
+      case 'dynamicToolCall': {
+        const args = z.record(z.string(), z.unknown()).catch({}).parse(item.arguments ?? {})
+        const rawName = item.namespace ? `${item.namespace}.${item.tool ?? 'tool'}` : (item.tool ?? 'dynamicTool')
+        const name = knownAntumiToolName(rawName) ?? rawName
+        const browser = browserToolKind(name)
+        const first = Object.values(args).find((value) => typeof value === 'string')
+        const result = completed ? dynamicToolResult(item, this.keepImages(item)) : { text: null, images: [] }
+        const earlier = this.items.get(toolId)
+        const images = result.images.length ? result.images : earlier?.kind === 'tool' ? earlier.images : undefined
+        const failed = item.error || item.success === false
+        this.items.put({
+          id: toolId,
+          kind: 'tool',
+          name,
+          title: browser ? describeBrowserTool(browser, args) : typeof first === 'string' ? first.split('\n')[0]! : '',
+          input: Object.keys(args).length && (!browser || showBrowserInput(browser)) ? clip(JSON.stringify(args, null, 2), 4000) : null,
+          status: completed ? this.settled(failed ? 'failed' : toolStatus(item.status, null)) : 'running',
+          output: result.text,
+          diffs: [],
+          ...(images?.length ? { images } : {})
+        }, at)
+        return
+      }
       case 'plan': {
-        if (!completed || !item.text?.trim()) return
+        const text = item.text?.trim() ? item.text : (this.planDrafts.get(item.id) ?? '')
+        if (completed) this.planDrafts.delete(item.id)
+        if (!completed || !text.trim()) return
         const requestId = `plan:${item.id}`
         this.items.put({
           id: `a:${requestId}`,
@@ -1395,7 +1539,7 @@ export class CodexAppServer implements ChatDriver {
           requestId,
           tool: PLAN_MODE,
           title: '计划',
-          detail: item.text,
+          detail: text,
           toolItemId: null,
           decisions: ['allow', 'allowForSession', 'deny'],
           resolution: null
@@ -1496,22 +1640,87 @@ export class CodexAppServer implements ChatDriver {
       }
       const choices = codexChoices(null, { kind: 'files', values: files }, 'decline')
       this.approval(requestId, rawId, 'fileChange', title, this.requestDetail(method, params, request.reason ?? null), request.itemId, choices, 'decline', at)
+    } else if (method === 'item/permissions/requestApproval') {
+      this.permissionsApproval(requestId, rawId, PermissionsApproval.parse(params), method, params, at)
     } else if (method === 'item/tool/requestUserInput') {
       const request = UserInput.parse(params)
       const itemId = `q:${requestId}`
-      const questions = request.questions.map((question) => ({
-        id: question.id,
-        header: question.header,
-        question: question.question,
-        options: (question.options ?? []).map((option) => ({ label: option.label, description: option.description ?? null })),
-        multiSelect: false
-      }))
+      const questions: ChatQuestion[] = request.questions.map((question) => {
+        const options = (question.options ?? []).map((option) => ({ label: option.label, description: option.description ?? null }))
+        return {
+          id: question.id,
+          header: question.header,
+          question: question.question,
+          options,
+          multiSelect: false,
+          ...(options.length === 0 ? { freeTextField: question.id } : question.isOther === false ? { freeTextField: false } : {})
+        }
+      })
       this.items.put({ id: itemId, kind: 'question', requestId, questions, answers: null, resolution: null }, at)
       this.pending.set(requestId, { kind: 'question', itemId, rawId, denial: 'cancel' })
     } else if (method === 'mcpServer/elicitation/request' && McpToolApproval.safeParse(params).success) {
       this.mcpToolApproval(requestId, rawId, McpToolApproval.parse(params), method, params, at)
+    } else if (method === 'mcpServer/elicitation/request' && McpFormElicitation.safeParse(params).success) {
+      const questions = parseElicitationQuestions(params, { allowFreeText: true })
+      if (!questions?.length) {
+        this.unanswered.set(requestId, rawId)
+        return
+      }
+      const itemId = `q:${requestId}`
+      this.items.put({ id: itemId, kind: 'question', requestId, questions, answers: null, resolution: null }, at)
+      this.pending.set(requestId, { kind: 'question', itemId, rawId, denial: 'decline', elicitationForm: questions })
+    } else if (method === 'mcpServer/elicitation/request' && McpUrlElicitation.safeParse(params).success) {
+      const request = McpUrlElicitation.parse(params)
+      const detail = [request.message, request.url].filter(Boolean).join('\n')
+      const choices: CodexChoice[] = [
+        { id: 'allow', decision: 'allow', grants: [], raw: { action: 'accept', content: null, _meta: null } },
+        { id: 'deny', decision: 'deny', grants: [], raw: { action: 'decline', content: null, _meta: null } }
+      ]
+      this.approval(requestId, rawId, 'mcpToolCall', request.serverName, this.requestDetail(method, params, detail || null), undefined, choices, 'decline', at)
+      const pending = this.pending.get(requestId)
+      if (pending) pending.elicitation = true
     } else {
       this.unanswered.set(requestId, rawId)
+    }
+  }
+
+  private permissionsApproval(
+    requestId: string,
+    rawId: string | number,
+    request: z.infer<typeof PermissionsApproval>,
+    method: string,
+    params: unknown,
+    at: number
+  ): void {
+    const writes = request.permissions.fileSystem?.write ?? []
+    const reads = request.permissions.fileSystem?.read ?? []
+    const domains = request.permissions.network?.allowedDomains ?? []
+    const networkEnabled = request.permissions.network?.enabled === true
+    const summaryParts: string[] = []
+    if (writes.length) summaryParts.push(`写入 ${writes.join(', ')}`)
+    if (reads.length) summaryParts.push(`读取 ${reads.join(', ')}`)
+    if (domains.length) summaryParts.push(`网络访问 ${domains.join(', ')}`)
+    else if (networkEnabled) summaryParts.push('网络访问')
+    const title = summaryParts.join(' · ') || '额外沙箱权限'
+    const grants = [
+      ...(writes.length || reads.length ? [{ kind: 'directories' as const, values: [...writes, ...reads], scope: 'run' as const, behavior: 'allow' as const }] : []),
+      ...(domains.length ? [{ kind: 'host' as const, values: [...domains], scope: 'run' as const, behavior: 'allow' as const }] : [])
+    ]
+    const granted = {
+      ...(request.permissions.network ? { network: request.permissions.network } : {}),
+      ...(request.permissions.fileSystem ? { fileSystem: request.permissions.fileSystem } : {})
+    }
+    const choices: CodexChoice[] = [
+      { id: 'allow', decision: 'allow', grants: [], raw: { permissions: granted, scope: 'turn' } },
+      { id: 'allowForSession', decision: 'allowForSession', grants: grants.length ? grants : [{ kind: 'other', values: [], scope: 'run', behavior: 'allow' }], raw: { permissions: granted, scope: 'session' } },
+      { id: 'deny', decision: 'deny', grants: [], raw: { permissions: {}, scope: 'turn' } }
+    ]
+    const tool = writes.length || reads.length ? 'fileChange' : 'commandExecution'
+    this.approval(requestId, rawId, tool, title, this.requestDetail(method, params, request.reason ?? null), request.itemId, choices, 'decline', at)
+    const pending = this.pending.get(requestId)
+    if (pending) {
+      pending.elicitation = true
+      pending.cancelResult = { permissions: {}, scope: 'turn' }
     }
   }
 
@@ -1626,11 +1835,15 @@ export class CodexAppServer implements ChatDriver {
     const pending = this.pending.get(requestId)
     const decision = Decision.safeParse(frame.result)
     if (!pending || !decision.success) return
-    if (pending.kind === 'question') {
+    if (pending.elicitationForm) {
+      const { answered, answers } = readElicitationFormAnswers(frame.result)
+      this.resolve(requestId, answered ? 'answered' : 'cancelled', answers, at)
+    } else if (pending.kind === 'question') {
       const answers = Object.fromEntries(Object.entries(decision.data.answers ?? {}).map(([question, value]) => [question, Answers.parse(value).answers]))
       this.resolve(requestId, Object.keys(answers).length ? 'answered' : 'cancelled', answers, at)
     } else {
-      const choice = codexChoiceOf(pending.choices ?? [], decision.data.decision)
+      const rawChoice = pending.elicitation ? frame.result : decision.data.decision
+      const choice = codexChoiceOf(pending.choices ?? [], rawChoice)
       const resolution = choice ? RESOLUTIONS[choice.decision] : (DECISIONS[String(decision.data.decision)] ?? (codexAnswerAllows(decision.data.decision) ? 'allowedForSession' : 'denied'))
       this.resolve(requestId, resolution, null, at, choice?.id ?? null)
     }
@@ -1720,10 +1933,12 @@ export class CodexAppServer implements ChatDriver {
   private endTurn(state: ChatTurnState, error: string | null, durationMs: number | null, at: number, limit: UsageLimitHit | null = null, failureReason?: WorkFailureReason): void {
     if (state !== 'completed') this.items.settleTools(state, at)
     this.stopping = false
+    this.streamedOutputs.clear()
+    this.planDrafts.clear()
     this.state.endTurn()
     this.queue.turnEnded(state)
     for (const item of this.items.list()) {
-      if (item.kind === 'assistant' && item.streaming) this.items.put({ ...item, streaming: false }, at)
+      if ((item.kind === 'assistant' || item.kind === 'reasoning') && item.streaming) this.items.put({ ...item, streaming: false }, at)
       // Unlike a command, a picture never outlives its turn: one still drawing was given up on.
       if (item.kind === 'tool' && item.name === CODEX_IMAGE_GENERATION && item.status === 'running') this.items.put({ ...item, status: 'failed' }, at)
     }

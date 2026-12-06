@@ -151,4 +151,77 @@ describe('Kimi Code ACP', () => {
     expect(restoring.failure()).toContain('Unknown sessionId')
     expect(restoring.sessionLost()).toBe(true)
   })
+
+  it('handles Kimi MCP form elicitation, SetTodoList, ContentPart image_url outputs, streaming input suppression, and MCP preview names', () => {
+    const driver = opened({ keepImage: () => ({ id: 'img-kimi', width: 1, height: 1 }) })
+    prompt(driver)
+
+    // Kimi streams partial rawInput JSON chunks inside tool_call_update.content while in_progress
+    receive(driver, { method: 'session/update', params: { sessionId: 'provider-session', update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'prev-1',
+      title: 'mcp__antumi__show_preview',
+      kind: 'other'
+    } } })
+    receive(driver, { method: 'session/update', params: { sessionId: 'provider-session', update: {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'prev-1',
+      status: 'in_progress',
+      title: 'Showing sprite comparison',
+      rawInput: { files: [{ path: '/work/preview.html' }] },
+      content: [{ type: 'content', content: { type: 'text', text: '{"files":[{"path":"/work/prev' } }]
+    } } })
+    receive(driver, { method: 'session/update', params: { sessionId: 'provider-session', update: {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'prev-1',
+      status: 'completed',
+      rawOutput: [
+        { type: 'text', text: 'Rendered preview' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=' } }
+      ]
+    } } })
+
+    // SetTodoList turns into ChatTodos without leaving a noisy raw tool row
+    receive(driver, { method: 'session/update', params: { sessionId: 'provider-session', update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'todo-1',
+      title: 'SetTodoList',
+      kind: 'other',
+      rawInput: { todos: [{ title: 'Audit Kimi ACP', status: 'done' }, { title: 'Verify images', status: 'in_progress' }] }
+    } } })
+
+    // Native elicitation/create form request
+    receive(driver, { jsonrpc: '2.0', id: 88, method: 'elicitation/create', params: {
+      mode: 'form',
+      message: 'Pick targets',
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          targets: {
+            type: 'array',
+            description: 'Which agents?',
+            items: { oneOf: [{ const: 'agy', title: 'Antigravity' }, { const: 'codex', title: 'Codex' }] }
+          }
+        }
+      }
+    } })
+
+    const preview = items(driver, 'tool').find((tool) => tool.id === 'tool:prev-1')
+    expect(preview).toMatchObject({
+      name: 'antumi.show_preview',
+      status: 'done',
+      output: 'Rendered preview'
+    })
+    expect(preview?.images).toHaveLength(1)
+    expect(items(driver, 'tool').find((tool) => tool.id === 'tool:todo-1')).toBeUndefined()
+    expect(items(driver, 'todos').at(-1)?.todos).toEqual([
+      { content: 'Audit Kimi ACP', status: 'completed', activeForm: null },
+      { content: 'Verify images', status: 'in_progress', activeForm: null }
+    ])
+
+    const question = items(driver, 'question').at(-1)!
+    expect(question.questions).toMatchObject([{ id: 'targets', multiSelect: true, options: [{ id: 'agy', label: 'Antigravity' }, { id: 'codex', label: 'Codex' }] }])
+    const replyFrames = driver.respond(question.requestId, { decision: 'allow', answers: { targets: ['agy', 'codex'] } })
+    expect(replyFrames).toEqual([{ jsonrpc: '2.0', id: 88, result: { action: 'accept', content: { targets: ['agy', 'codex'] } } }])
+  })
 })

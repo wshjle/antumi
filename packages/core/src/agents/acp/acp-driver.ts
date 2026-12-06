@@ -1,10 +1,11 @@
 import { z } from 'zod'
-import { CHAT_PERMISSION_MODES, ChatPermissionMode, CONTEXT_COMPACTED, RESERVED_MCP_SERVER_NAME, takeImageMarkers, type ChatReference, type ChatQueued, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatTurnActivity, type ChatTurnState } from '@antumi/protocol'
+import { CHAT_PERMISSION_MODES, ChatPermissionMode, CONTEXT_COMPACTED, isArtifactTool, RESERVED_MCP_SERVER_NAME, takeImageMarkers, type ChatReference, type ChatQueued, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatTurnActivity, type ChatTurnState } from '@antumi/protocol'
 import { ChatItems, clip } from '../../chat-items'
 import { StageState } from '../../chat-stage-state'
 import { ChatQueue } from '../../chat-queue'
 import { AntumiRequests } from '../../antumi-requests'
 import { markKeptImages, keepImageBlocks, stripImageBytes } from '../../image-frames'
+import { parseElicitationQuestions } from '../../mcp-elicitation'
 import { isLiteralSlashPrompt, messageText, steerRefusedText, type ChatAnswer, type ChatDriver, type ChatImageFile, type ChatOutgoing, type ChatRecord, type ChatStageOptions, type StageMessage, type TurnSignal } from '../../chat-driver'
 import { Rejection } from '../../rejection'
 import { referencePathIn } from '../../reference-paths'
@@ -39,40 +40,12 @@ const Update = z.looseObject({
   sessionUpdate: z.string(), content: z.unknown().optional(), toolCallId: z.string().optional(), name: z.string().optional(), title: z.string().optional(), kind: z.string().optional(),
   messageId: z.string().optional(), status: z.string().optional(), rawInput: z.unknown().optional(), rawOutput: z.unknown().optional(), locations: z.array(z.looseObject({ path: z.string(), line: z.number().optional() })).optional(),
   entries: z.array(z.looseObject({ content: z.string(), status: z.string() })).optional(), currentModeId: z.string().optional(), configOptions: AcpConfigs.optional(),
-  availableCommands: z.array(z.looseObject({ name: z.string(), description: z.string(), kind: z.string().optional(), input: z.looseObject({ hint: z.string().optional() }).nullish() })).optional()
+  availableCommands: z.array(z.looseObject({ name: z.string(), description: z.string(), kind: z.string().optional(), input: z.looseObject({ hint: z.string().optional() }).nullish() })).optional(),
+  _meta: z.unknown().optional()
 })
 const Permission = z.looseObject({ toolCall: Update.omit({ sessionUpdate: true }), options: z.array(z.looseObject({ optionId: z.string(), name: z.string(), kind: z.enum(['allow_once', 'allow_always', 'reject_once', 'reject_always']) })).min(1) })
 const Questions = z.looseObject({ title: z.string().optional(), toolCallId: z.string(), questions: z.array(z.looseObject({ id: z.string(), prompt: z.string(), allowMultiple: z.boolean().optional(), options: z.array(z.looseObject({ id: z.string(), label: z.string() })).catch([]) })).min(1) })
 const Plan = z.looseObject({ toolCallId: z.string(), plan: z.string(), name: z.string().optional(), overview: z.string().optional() })
-// A question asked as a form (ACP's elicitation/create, form mode).
-const FormChoice = z.looseObject({ const: z.string(), title: z.string().optional() })
-const FormField = z.looseObject({ type: z.string().optional(), title: z.string().optional(), description: z.string().optional(), oneOf: z.array(FormChoice).optional(), enum: z.array(z.string()).optional(), items: z.looseObject({ anyOf: z.array(FormChoice).optional(), oneOf: z.array(FormChoice).optional() }).optional() })
-const FormQuestion = z.looseObject({ mode: z.literal('form'), message: z.string(), requestedSchema: z.looseObject({ properties: z.record(z.string(), FormField) }) })
-
-function formFields(properties: z.infer<typeof FormQuestion>['requestedSchema']['properties'], otherSuffix: string | undefined) {
-  const entries = Object.entries(properties)
-  return entries.flatMap(([field, schema]) => {
-    const many = schema.items?.anyOf ?? schema.items?.oneOf
-    const choices = schema.oneOf ?? many ?? schema.enum?.map((value) => ({ const: value, title: value }))
-    if (choices?.length) {
-      const prefix = otherSuffix ? field + otherSuffix : null
-      // OMP's HTML forms append underscores when a field already uses the usual name.
-      const other = prefix ? entries.find(([key, candidate]) => {
-        if (!key.startsWith(prefix) || !/^_*$/.test(key.slice(prefix.length))) return false
-        if (candidate.type !== 'string' || candidate.enum || candidate.oneOf || candidate.items) return false
-        if (key === prefix && candidate.title === 'Other (type your own)') return true
-        return Boolean(schema.title && candidate.title?.startsWith(schema.title + ' — ')
-          && (candidate.description === 'Your own answer instead' || candidate.description === 'Another answer, added to those checked'))
-      }) : undefined
-      const freeTextField = other?.[0] ?? (false as const)
-      return [{ field, schema, choices, many: many !== undefined, freeTextField }]
-    }
-    if (schema.type === 'string' && otherSuffix && field.endsWith(otherSuffix) && !Object.hasOwn(properties, field.slice(0, -otherSuffix.length))) {
-      return [{ field, schema, choices: [], many: false, freeTextField: field }]
-    }
-    return []
-  })
-}
 const Prompt = z.looseObject({ sessionId: z.string(), prompt: z.array(Content) })
 const SteerParams = z.looseObject({ _meta: z.object({ [ACP_LITERAL_PROMPT]: z.boolean().optional() }).nullish() })
 // What a turn used, where the agent says (ACP's PromptResponse.usage): input apart from what the
@@ -157,9 +130,9 @@ type ThoughtLevel = { id: string; name: string; values: AcpOptionValue[] }
 // A call's input as its card shows it, as Claude's and Codex's are: a command as the command it
 // runs, not the JSON around it; a call whose input is only the file its title names, as nothing.
 function shownInput(name: string, input: unknown): string | null {
-  const fields = z.looseObject({ command: z.string().optional(), path: z.string().optional() }).safeParse(input).data
+  const fields = z.looseObject({ command: z.string().optional(), path: z.string().optional(), description: z.string().optional() }).safeParse(input).data
   if (name === 'commandExecution' && fields?.command) return clip(fields.command)
-  if (fields?.path && Object.keys(fields).length === 1) return null
+  if (!isArtifactTool(name) && fields?.path && input && typeof input === 'object' && Object.keys(input).every((key) => key === 'path' || key === 'description')) return null
   return clip(JSON.stringify(input))
 }
 export class AcpDriver implements ChatDriver {
@@ -275,8 +248,8 @@ export class AcpDriver implements ChatDriver {
   private inProcessBypass(): boolean {
     return this.allowProcessBypass() && this.options.preferred?.permissionMode === 'bypass'
   }
-  private toolName(update: Pick<z.infer<typeof Update>, 'kind' | 'rawInput' | 'name' | 'title' | 'toolCallId'>, old: string | undefined): string {
-    return this.dialect.toolName?.(update.rawInput, update.name, update.title, update.toolCallId) ?? (update.kind === 'execute' ? 'commandExecution' : update.kind === 'edit' ? 'fileChange' : old ?? update.kind ?? 'tool')
+  private toolName(update: Pick<z.infer<typeof Update>, 'kind' | 'rawInput' | 'name' | 'title' | 'toolCallId' | '_meta'>, old: string | undefined): string {
+    return this.dialect.toolName?.(update.rawInput, update.name, update.title, update.toolCallId, update._meta, old) ?? (update.kind === 'execute' ? 'commandExecution' : update.kind === 'edit' ? 'fileChange' : old ?? update.kind ?? 'tool')
   }
   // The agent's own requests Antumi answers by asking the user.
   private asked(method: string | undefined): boolean {
@@ -1260,15 +1233,34 @@ export class AcpDriver implements ChatDriver {
     const content = z.array(z.looseObject({ type: z.string(), content: z.unknown().optional(), path: z.string().optional(), oldText: z.string().nullish(), newText: z.string().optional() })).safeParse(update.content).data ?? []
     const blocks = content.flatMap((entry) => entry.type === 'content' ? [entry.content] : [])
     const images = this.options.keepImage ? keepImageBlocks(blocks, this.options.keepImage) : []
-    if (images.length && frame) {
-      const marked = markKeptImages(blocks, images)
-      let index = 0
+    const rawImages = images.length === 0 && Array.isArray(update.rawOutput) && this.options.keepImage
+      ? keepImageBlocks(update.rawOutput, this.options.keepImage)
+      : []
+    if ((images.length || rawImages.length) && frame) {
       const params = z.looseObject({ sessionId: z.string(), update: Update }).parse(frame.params)
-      this.kept.set(JSON.stringify(frame), { ...frame, params: { ...params, update: { ...update, content: content.map((entry) => entry.type === 'content' ? { ...entry, content: marked[index++] } : entry) } } })
+      if (images.length) {
+        const marked = markKeptImages(blocks, images)
+        let index = 0
+        this.kept.set(JSON.stringify(frame), { ...frame, params: { ...params, update: { ...update, content: content.map((entry) => entry.type === 'content' ? { ...entry, content: marked[index++] } : entry) } } })
+      } else if (Array.isArray(update.rawOutput)) {
+        const markedRaw = markKeptImages(update.rawOutput, rawImages)
+        const markedContent = content.length === 1 && content[0]?.type === 'content'
+          ? [{ ...content[0], content: { type: 'text', text: JSON.stringify(markedRaw) } }]
+          : content
+        this.kept.set(JSON.stringify(frame), { ...frame, params: { ...params, update: { ...update, rawOutput: markedRaw, content: markedContent } } })
+      }
     }
-    const output = takeImageMarkers(blocks.map((block) => Content.safeParse(block).data?.text ?? '').filter(Boolean).join('\n'))
+    const terminalUpdate = update.status === 'completed' || update.status === 'failed'
+    const rawText = this.dialect.streamsInputInContent && !terminalUpdate
+      ? ''
+      : blocks.map((entry) => Content.safeParse(entry).data?.text ?? '').filter(Boolean).join('\n')
+    const output = takeImageMarkers(rawText)
+    const name = this.toolName(update, old?.name)
     const raw = z.looseObject({ command: z.string().optional(), path: z.string().optional() }).safeParse(update.rawInput).data
-    const input = this.dialect.toolInput ? this.dialect.toolInput(update.rawInput, update) : update.rawInput
+    const input = this.dialect.toolInput
+      ? this.dialect.toolInput(update.rawInput, { ...update, meta: update._meta, resolvedName: name })
+      : update.rawInput
+    const norm = z.looseObject({ command: z.string().optional(), path: z.string().optional(), description: z.string().optional() }).safeParse(input).data
     const writes = writtenPaths({ ...update, rawInput: input })
     if (writes.length) this.toolWrites.set(update.toolCallId, writes)
     // The diff may come with the call and its completion bare after it, as CodeBuddy's does.
@@ -1278,7 +1270,6 @@ export class AcpDriver implements ChatDriver {
       for (const { path, text } of this.proposedContents.get(update.toolCallId) ?? []) this.fileContents.set(path, text)
       this.proposedContents.delete(update.toolCallId)
     }
-    const name = this.toolName(update, old?.name)
     // A subagent's later updates send its brief back as { prompt: null } and close with its time,
     // not its report, which the agent keeps to the parent agent. Its first may come before the brief
     // is streamed, as {} (CodeBuddy's).
@@ -1286,16 +1277,38 @@ export class AcpDriver implements ChatDriver {
     const task = subagent ? z.looseObject({ description: z.string().optional() }).safeParse(update.rawInput).data : undefined
     const timing = subagent ? z.looseObject({ durationMs: z.number() }).safeParse(update.rawOutput).data : undefined
     const status = update.status === 'completed' ? 'done' : update.status === 'failed' ? 'failed' : old?.status ?? 'running'
-    const reported = update.rawOutput !== undefined ? this.dialect.toolOutput?.(update.rawOutput) : undefined
+    const reported = update.rawOutput !== undefined || (this.dialect.streamsInputInContent && terminalUpdate)
+      ? this.dialect.toolOutput?.(update.rawOutput, { status: update.status, name, contentText: output.text })
+      : undefined
+    const reportedParsed = reported ? takeImageMarkers(reported.text) : null
     const exitCode = reported ? reported.exitCode : z.looseObject({ exitCode: z.number().int().nullish() }).safeParse(update.rawOutput).data?.exitCode ?? null
+    const title = this.dialect.toolTitle?.(input, { ...update, resolvedName: name, oldTitle: old?.title })
+      ?? norm?.command ?? norm?.path ?? raw?.command ?? raw?.path ?? task?.description ?? update.title ?? old?.title ?? name
+    const description = this.dialect.toolDescription?.(input, { kind: update.kind, name: update.name, resolvedName: name, title, rawTitle: update.title })
+      ?? norm?.description ?? old?.description
+    const contentDiffs = content.some((entry) => entry.type === 'diff')
+      ? content.flatMap((entry) => entry.type === 'diff' && entry.path ? [{ path: entry.path, change: entry.oldText == null ? 'add' as const : 'update' as const, patch: clip(`--- ${entry.path}\n+++ ${entry.path}\n@@\n${(entry.oldText ?? '').split('\n').map((line) => `-${line}`).join('\n')}\n${(entry.newText ?? '').split('\n').map((line) => `+${line}`).join('\n')}`, 50_000) }] : [])
+      : null
+    const dialectDiffs = contentDiffs ?? (update.rawInput !== undefined ? this.dialect.toolDiffs?.(update.rawInput, { name, title: update.title, locations: update.locations }) ?? null : null)
+    const allImages = [...images, ...rawImages, ...output.images, ...(reportedParsed?.images ?? [])]
+    const nextOutput = reportedParsed
+      ? (reportedParsed.text ? clip(reportedParsed.text) : null)
+      : output.text
+        ? clip(output.text)
+        : update.rawOutput !== undefined && !subagent
+          ? clip(typeof update.rawOutput === 'string' ? update.rawOutput : JSON.stringify(update.rawOutput))
+          : this.dialect.streamsInputInContent && terminalUpdate
+            ? null
+            : old?.output ?? null
     this.items.put({
-      id, kind: 'tool', name, title: raw?.command ?? raw?.path ?? task?.description ?? update.title ?? old?.title ?? name,
+      id, kind: 'tool', name, title,
+      ...(description ? { description } : {}),
       input: input === undefined || (subagent && old?.input && old.input !== '{}') ? old?.input ?? null : shownInput(name, input), status,
       // A result the dialect reads replaces whatever the call showed before, as the approval's words.
-      output: reported ? (reported.text ? clip(reported.text) : null) : output.text ? clip(output.text) : update.rawOutput !== undefined && !subagent ? clip(typeof update.rawOutput === 'string' ? update.rawOutput : JSON.stringify(update.rawOutput)) : old?.output ?? null,
+      output: nextOutput,
       ...(timing ? { metrics: { tools: old?.metrics?.tools ?? 0, tokens: 0, durationMs: timing.durationMs } } : old?.metrics ? { metrics: old.metrics } : {}),
-      diffs: content.some((entry) => entry.type === 'diff') ? content.flatMap((entry) => entry.type === 'diff' && entry.path ? [{ path: entry.path, change: entry.oldText == null ? 'add' as const : 'update' as const, patch: clip(`--- ${entry.path}\n+++ ${entry.path}\n@@\n${(entry.oldText ?? '').split('\n').map((line) => `-${line}`).join('\n')}\n${(entry.newText ?? '').split('\n').map((line) => `+${line}`).join('\n')}`, 50_000) }] : []) : old?.diffs ?? [],
-      ...(images.length || output.images.length ? { images: [...images, ...output.images] } : old?.images ? { images: old.images } : {}),
+      diffs: dialectDiffs ?? old?.diffs ?? [],
+      ...(allImages.length ? { images: allImages } : old?.images ? { images: old.images } : {}),
       ...(name === 'commandExecution' && (status === 'done' || status === 'failed') ? { execution: { status: status === 'done' ? 'completed' as const : 'failed' as const, exitCode } } : old?.execution ? { execution: old.execution } : {})
     }, at)
   }
@@ -1425,25 +1438,11 @@ export class AcpDriver implements ChatDriver {
         this.items.put({ id: itemId, kind: 'approval', requestId: id, tool: approval.tool, title: approval.title, detail: approval.detail, toolItemId: null, decisions: approval.allowForSession ? ['allow', 'allowForSession', 'deny'] : ['allow', 'deny'], resolution: null }, at)
         return
       }
-      const form = FormQuestion.safeParse(frame.params)
-      if (form.success) {
-        const { message, requestedSchema } = form.data
-        const fields = formFields(requestedSchema.properties, this.dialect.formOtherSuffix)
-        if (!fields.length) {
-          this.owed.set(id, result(frame.id, { action: 'decline' }))
-          return
-        }
-        const titled = this.dialect.formFieldTitles === true
-        const questions = fields.map(({ field, schema, choices, many, freeTextField }) => ({
-          id: field,
-          header: titled ? '' : schema.title ?? '',
-          question: choices.length === 0 && fields.length === 1 ? message : titled
-            ? schema.title ?? schema.description ?? message
-            : fields.length > 1 ? schema.description ?? schema.title ?? message : message,
-          options: choices.map((choice) => ({ id: choice.const, label: choice.title ?? choice.const, description: null })),
-          multiSelect: many,
-          freeTextField
-        }))
+      const questions = parseElicitationQuestions(frame.params, {
+        fieldTitles: this.dialect.formFieldTitles,
+        otherSuffix: this.dialect.formOtherSuffix
+      })
+      if (questions) {
         const itemId = `q:${id}`
         this.pending.set(id, { rawId: frame.id, itemId, kind: 'formQuestion' })
         this.items.put({ id: itemId, kind: 'question', requestId: id, questions, answers: null, resolution: null }, at)

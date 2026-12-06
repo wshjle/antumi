@@ -1,8 +1,49 @@
-import type { ChatDiff, ChatItem, ChatToolStatus } from './chat'
+import { AGENT_CALL_TOOLS } from './agent-profile'
+import { MEMORY_NOTE_TOOL, MEMORY_TOOLS, memoryToolName } from './agent-memory'
+import { BROWSER_BOOKMARKS_TOOL } from './bookmarks'
+import { antumiToolName, BROWSER_TOOL_KINDS, browserToolName, HISTORY_TOOLS, historyToolName, SHOW_PREVIEW_TOOL, type ChatDiff, type ChatItem, type ChatToolStatus } from './chat'
+import { RESERVED_MCP_SERVER_NAME } from './mcp'
+import { MANAGEMENT_TOOLS } from './mcp-management'
+import { PULL_REQUEST_TOOLS } from './pull-request'
+import { SQUAD_TOOL_NAMES } from './squad'
+import { SQUAD_CALL_TOOLS } from './squad-call'
+import { TERMINAL_TOOLS, terminalToolName } from './terminal'
+import { TODO_TOOLS, todoToolName } from './todos'
 
 // What a client reads off an agent's tool calls to show them, whatever words it shows them in.
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
+
+const KNOWN_ANTUMI_TOOLS: ReadonlySet<string> = new Set([
+  SHOW_PREVIEW_TOOL,
+  BROWSER_BOOKMARKS_TOOL,
+  MEMORY_NOTE_TOOL,
+  ...BROWSER_TOOL_KINDS.map(browserToolName),
+  ...HISTORY_TOOLS.map(historyToolName),
+  ...TERMINAL_TOOLS.map(terminalToolName),
+  ...TODO_TOOLS.map(todoToolName),
+  ...MEMORY_TOOLS.map(memoryToolName),
+  ...Object.values(AGENT_CALL_TOOLS),
+  ...Object.values(SQUAD_CALL_TOOLS),
+  ...Object.values(SQUAD_TOOL_NAMES),
+  ...Object.values(MANAGEMENT_TOOLS),
+  ...Object.values(PULL_REQUEST_TOOLS)
+])
+
+// Canonical `antumi.<tool>` name for a tool belonging to Antumi's own MCP server, even when an
+// agent bridge unwraps the server prefix and reports only `<tool>` or `antumi_<tool>`.
+export function knownAntumiToolName(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const direct = antumiToolName(raw)
+  if (direct) return `${RESERVED_MCP_SERVER_NAME}.${direct}`
+  if (KNOWN_ANTUMI_TOOLS.has(raw)) return `${RESERVED_MCP_SERVER_NAME}.${raw}`
+  const serverPrefix = `${RESERVED_MCP_SERVER_NAME}_`
+  if (raw.startsWith(serverPrefix)) {
+    const stripped = raw.slice(serverPrefix.length)
+    if (KNOWN_ANTUMI_TOOLS.has(stripped)) return `${RESERVED_MCP_SERVER_NAME}.${stripped}`
+  }
+  return null
+}
 
 // A call that runs a shell command: Claude's Bash, and its Monitor, which watches one in the
 // background; Codex's command execution.
@@ -78,8 +119,34 @@ export function subagentBrief(input: string | null): { kind: string | null; prom
   try {
     const parsed: unknown = JSON.parse(input)
     if (parsed && typeof parsed === 'object') {
-      const kind = 'subagent_type' in parsed && typeof parsed.subagent_type === 'string' ? parsed.subagent_type : null
-      const prompt = 'prompt' in parsed && typeof parsed.prompt === 'string' ? parsed.prompt : null
+      if ('Subagents' in parsed && Array.isArray(parsed.Subagents) && parsed.Subagents.length > 0) {
+        const entries = parsed.Subagents.filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+        if (entries.length === 1) {
+          const only = entries[0]!
+          const role = typeof only.Role === 'string' && only.Role ? only.Role : typeof only.TypeName === 'string' ? only.TypeName : null
+          const prompt = typeof only.Prompt === 'string' ? only.Prompt : null
+          return { kind: role, prompt }
+        }
+        if (entries.length > 1) {
+          const kinds = entries.map((entry) => (typeof entry.Role === 'string' && entry.Role) || (typeof entry.TypeName === 'string' ? entry.TypeName : null)).filter(Boolean)
+          const prompts = entries.map((entry, idx) => {
+            const label = (typeof entry.Role === 'string' && entry.Role) || (typeof entry.TypeName === 'string' ? entry.TypeName : `#${idx + 1}`)
+            const text = typeof entry.Prompt === 'string' ? entry.Prompt : ''
+            return `[${label}] ${text}`.trim()
+          }).filter(Boolean)
+          return { kind: kinds.length > 0 ? kinds.join(', ') : null, prompt: prompts.join('\n\n') || null }
+        }
+      }
+      const kind = 'subagent_type' in parsed && typeof parsed.subagent_type === 'string'
+        ? parsed.subagent_type
+        : 'role' in parsed && typeof parsed.role === 'string'
+          ? parsed.role
+          : null
+      const prompt = 'prompt' in parsed && typeof parsed.prompt === 'string'
+        ? parsed.prompt
+        : 'Prompt' in parsed && typeof parsed.Prompt === 'string'
+          ? parsed.Prompt
+          : null
       return { kind, prompt }
     }
   } catch {
@@ -104,9 +171,10 @@ export function diffCounts(diffs: readonly Pick<ChatDiff, 'patch'>[]): { added: 
 // An MCP tool as the agent names it for people ("Atlassian", "Get issue"); where it says nothing, by
 // its server and its own name read off mcp__<server>__<tool>, the claude.ai connector prefix left off.
 const MCP_TOOL = /^mcp__(.+?)__(.+)$/
+const DOT_MCP_TOOL = /^([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_:-]+)$/
 export function mcpToolParts(name: string, display: ToolItem['display']): { server: string | null; name: string } | null {
   if (display) return { server: display.server, name: display.name }
-  const match = MCP_TOOL.exec(name)
+  const match = MCP_TOOL.exec(name) ?? DOT_MCP_TOOL.exec(name)
   if (!match?.[1] || !match[2]) return null
   return { server: match[1].replace(/^claude_ai_/, '').replace(/_/g, ' '), name: match[2] }
 }

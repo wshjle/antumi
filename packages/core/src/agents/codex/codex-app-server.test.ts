@@ -1275,3 +1275,117 @@ describe('CodexAppServer commands that outlive their turn', () => {
   })
 })
 
+describe('CodexAppServer review, streaming deltas, dynamic tools, permissions, and MCP elicitation', () => {
+  it('renders exitedReviewMode, streams reasoning and command deltas, and maps dynamicToolCall previews and images', () => {
+    const driver = new CodexAppServer('stage-codex', {
+      ...OPTIONS,
+      keepImage: () => ({ id: 'img-codex', width: 1, height: 1 })
+    })
+    const feed = (frame: unknown) => driver.apply({ dir: 'in', at: 1, frame })
+    feed({ method: 'turn/started', params: { turn: { id: 't1', status: 'inProgress', error: null } } })
+    feed({ method: 'item/started', params: { item: { type: 'reasoning', id: 'r1', summary: [] } } })
+    feed({ method: 'item/reasoning/summaryTextDelta', params: { itemId: 'r1', summaryIndex: 0, delta: 'Checking ' } })
+    feed({ method: 'item/reasoning/summaryTextDelta', params: { itemId: 'r1', summaryIndex: 0, delta: 'diffs' } })
+    expect(driver.items.get('r:r1')).toMatchObject({ kind: 'reasoning', text: 'Checking diffs', streaming: true })
+
+    feed({ method: 'item/started', params: { item: { type: 'commandExecution', id: 'c1', command: 'echo live', status: 'inProgress' } } })
+    feed({ method: 'item/commandExecution/outputDelta', params: { itemId: 'c1', delta: 'live\n' } })
+    expect(driver.items.get('t:c1')).toMatchObject({ kind: 'tool', output: 'live\n', status: 'running' })
+
+    feed({ method: 'item/completed', params: { item: {
+      type: 'dynamicToolCall',
+      id: 'dyn-1',
+      tool: 'show_preview',
+      status: 'completed',
+      arguments: { files: [{ path: '/work/repo/demo.html' }] },
+      contentItems: [
+        { type: 'inputText', text: 'Preview ready' },
+        { type: 'inputImage', imageUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=' }
+      ]
+    } } })
+    expect(driver.items.get('t:dyn-1')).toMatchObject({
+      kind: 'tool',
+      name: 'antumi.show_preview',
+      status: 'done',
+      output: 'Preview ready'
+    })
+    expect(ofKind(driver.items.list(), 'tool').find((item) => item.id === 't:dyn-1')?.images).toHaveLength(1)
+
+    feed({ method: 'item/completed', params: { item: { type: 'enteredReviewMode', id: 'rev-in', review: 'current branch' } } })
+    feed({ method: 'item/completed', params: { item: { type: 'exitedReviewMode', id: 'rev-out', review: '### Review\n\nLooks clean.' } } })
+    feed({ method: 'turn/completed', params: { turn: { id: 't1', status: 'completed', error: null } } })
+
+    expect(driver.items.get('m:rev-out')).toMatchObject({ kind: 'assistant', text: '### Review\n\nLooks clean.', streaming: false })
+    expect(driver.items.get('r:r1')).toMatchObject({ streaming: false })
+  })
+
+  it('handles item/permissions/requestApproval, general MCP form/URL elicitation, and UserInput isOther flags across replay', () => {
+    const records: ChatRecord[] = []
+    const driver = new CodexAppServer('stage-codex', OPTIONS)
+    const apply = (record: ChatRecord) => { records.push(record); driver.apply(record) }
+    const feed = (frame: unknown) => apply({ dir: 'in', at: records.length + 1, frame })
+    const send = (frames: unknown[]) => frames.forEach((frame) => apply({ dir: 'out', at: records.length + 1, frame }))
+
+    // 1. item/permissions/requestApproval
+    feed({ id: 501, method: 'item/permissions/requestApproval', params: {
+      itemId: 'perm-1',
+      reason: 'Write build output',
+      permissions: { fileSystem: { write: ['/work/repo/dist'] }, network: null }
+    } })
+    const permApproval = ofKind(driver.items.list(), 'approval').find((a) => a.id === 'a:501')!
+    expect(permApproval).toMatchObject({ decisions: ['allow', 'allowForSession', 'deny'], resolution: null })
+    const permReply = driver.respond(permApproval.requestId, { decision: 'allowForSession' })
+    expect(permReply).toEqual([{ id: 501, result: { permissions: { fileSystem: { write: ['/work/repo/dist'] } }, scope: 'session' } }])
+    send(permReply)
+    expect(driver.items.get('a:501')).toMatchObject({ resolution: 'allowedForSession' })
+
+    // 2. General MCP form elicitation (openai/form)
+    feed({ id: 502, method: 'mcpServer/elicitation/request', params: {
+      serverName: 'deploy-mcp',
+      mode: 'openai/form',
+      message: 'Select environment',
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          env: { type: 'string', enum: ['staging', 'prod'] },
+          note: { type: 'string', description: 'Release note' }
+        }
+      }
+    } })
+    const formQ = ofKind(driver.items.list(), 'question').find((q) => q.id === 'q:502')!
+    expect(formQ.questions).toHaveLength(2)
+    const formReply = driver.respond(formQ.requestId, { decision: 'allow', answers: { env: ['staging'], note: ['v1.0'] } })
+    expect(formReply).toEqual([{ id: 502, result: { action: 'accept', content: { env: 'staging', note: 'v1.0' }, _meta: null } }])
+    send(formReply)
+
+    // 3. General MCP URL elicitation
+    feed({ id: 503, method: 'mcpServer/elicitation/request', params: {
+      serverName: 'oauth-mcp',
+      mode: 'url',
+      message: 'Authorize OAuth',
+      url: 'https://example.com/oauth'
+    } })
+    const urlApproval = ofKind(driver.items.list(), 'approval').find((a) => a.id === 'a:503')!
+    const urlReply = driver.respond(urlApproval.requestId, { decision: 'allow' })
+    expect(urlReply).toEqual([{ id: 503, result: { action: 'accept', content: null, _meta: null } }])
+    send(urlReply)
+
+    // 4. UserInput isOther: false vs free-text question without options
+    feed({ id: 504, method: 'item/tool/requestUserInput', params: {
+      questions: [
+        { id: 'strict', header: 'Strict', question: 'Pick one', isOther: false, options: [{ label: 'A', description: 'Option A' }] },
+        { id: 'open', header: 'Open', question: 'Enter name', options: null }
+      ]
+    } })
+    const userQ = ofKind(driver.items.list(), 'question').find((q) => q.id === 'q:504')!
+    expect(userQ.questions[0]?.freeTextField).toBe(false)
+    expect(userQ.questions[1]?.freeTextField).toBe('open')
+
+    // Replay restores resolved elicitation and permission states cleanly
+    const replayed = replay(records)
+    expect(replayed.items.get('a:501')).toMatchObject({ resolution: 'allowedForSession' })
+    expect(replayed.items.get('q:502')).toMatchObject({ resolution: 'answered' })
+    expect(replayed.items.get('a:503')).toMatchObject({ resolution: 'allowed' })
+  })
+})
+

@@ -1,4 +1,4 @@
-import { CHAT_PERMISSION_MODES, type ChatPermissionMode, type ChatTodo } from '@antumi/protocol'
+import { CHAT_PERMISSION_MODES, type ChatDiff, type ChatPermissionMode, type ChatTodo } from '@antumi/protocol'
 import type { AcpModel } from './acp-schema'
 import type { ChatStageOptions } from '../../chat-driver'
 import type { AgentMcpServer } from '../../agent-command'
@@ -95,12 +95,21 @@ export interface AcpDialect {
   readonly models?: { method: string; parse(result: unknown): AcpModel[] | null }
   // The tool a call runs, where its input or the name it gives (an extension) says more than its
   // kind: null leaves it to the kind.
-  toolName?(rawInput: unknown, name: string | undefined, title?: string, toolCallId?: string): string | null
+  toolName?(rawInput: unknown, name: string | undefined, title?: string, toolCallId?: string, meta?: unknown, oldName?: string): string | null
   // The input worth showing, where the agent wraps a call's arguments.
-  toolInput?(rawInput: unknown, context: { kind?: string; title?: string; locations?: { path: string; line?: number }[] }): unknown
+  toolInput?(rawInput: unknown, context: { kind?: string; name?: string; resolvedName?: string; title?: string; meta?: unknown; locations?: { path: string; line?: number }[] }): unknown
+  // Optional one-line title override when the agent's raw title is generic ("Running view_file").
+  toolTitle?(input: unknown, context: { kind?: string; name?: string; resolvedName: string; title?: string; oldTitle?: string; rawOutput?: unknown; locations?: { path: string; line?: number }[] }): string | null
+  // Optional human-readable description of what the call is doing.
+  toolDescription?(input: unknown, context: { kind?: string; name?: string; resolvedName: string; title: string; rawTitle?: string }): string | null
+  // Synthesized file diffs for edit tools that send old/new text in rawInput rather than content[].
+  toolDiffs?(rawInput: unknown, context: { name: string; title?: string; locations?: { path: string; line?: number }[] }): ChatDiff[] | null
+  // When true, the agent streams partial JSON arguments inside `content` while in_progress, so
+  // `content` text blocks are only read as tool output once completed or failed.
+  readonly streamsInputInContent?: boolean
   // What a finished call printed and how it exited, where the agent reports them in rawOutput
   // fields of its own rather than as content; undefined leaves the output to the content.
-  toolOutput?(rawOutput: unknown): { text: string; exitCode: number | null } | undefined
+  toolOutput?(rawOutput: unknown, context?: { status?: string; name?: string; contentText?: string }): { text: string; exitCode: number | null } | undefined
   // A checklist carried by tools and an extension rather than ACP's standard plan update.
   createTodos?(): AcpTodos
   // Some agents carry questions and plan reviews over the standard permission request.

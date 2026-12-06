@@ -1,6 +1,6 @@
 import {
   AGENT_CALL_TOOLS, BROWSER_HOST_TOOL, CODEX_IMAGE_GENERATION, MANAGEMENT_TOOLS, PULL_REQUEST_TOOLS, SQUAD_TOOL_NAMES,
-  antumiToolName, browserToolKind, historyToolKind, isBrowserBookmarksTool, isPreviewTool, isTerminalRunTool, mcpToolParts, terminalToolKind, todoToolKind,
+  antumiToolName, browserToolKind, historyToolKind, isArtifactDocumentTool, isArtifactUrlTool, isBrowserBookmarksTool, isPreviewTool, isTerminalRunTool, mcpToolParts, terminalToolKind, todoToolKind,
   type ChatItem
 } from '@antumi/protocol'
 import { fill, strings, t } from './i18n'
@@ -42,6 +42,8 @@ export function toolLabel(name: string, display?: Tool['display']): string {
   if (antumi) return antumi
   const names = strings.toolNames
   if (isPreviewTool(name)) return names.preview
+  if (isArtifactUrlTool(name)) return names.openWebsite
+  if (isArtifactDocumentTool(name)) return names.plan
   if (isBrowserBookmarksTool(name)) return names.findBookmarks
   const todo = todoToolKind(name)
   if (todo) return todo === 'list' ? names.listToDos : todo === 'add' ? names.addToDo : names.completeToDo

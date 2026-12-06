@@ -3,7 +3,7 @@
 .pet-rest-eyes { position: absolute; inset: 0; }
 .pet-art-frame { display: block; width: 100%; height: 100%; background-size: 400% 400%; background-repeat: no-repeat; }
 .pet-art[data-pose='sit'], .pet-art[data-pose='nap'] { transform: translateY(var(--pet-rest-offset)); }
-.pet-art[data-pose='running']:not([data-working]):not([data-walking]) { transform-origin: 50% 99%; animation: pet-breathe 3.8s ease-in-out infinite; }
+.pet-art[data-pose='running']:not([data-working]):not([data-walking]):not([data-pose-loop]) { transform-origin: 50% 99%; animation: pet-breathe 3.8s ease-in-out infinite; }
 .pet-art[data-pose='waving'] { animation: pet-greeting .45s ease-in-out 2; }
 .pet-art[data-pose='jumping'] { animation: pet-delight .8s ease-out; }
 [data-airborne] .pet-art { animation: none; transform: none; }

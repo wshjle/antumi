@@ -31,10 +31,11 @@ export const PetTyping = z.object({
   near: TypingArm, far: TypingArm
 })
 export type PetTyping = z.infer<typeof PetTyping>
+const EyeOffset = z.tuple([z.number().min(-32).max(32), z.number().min(-32).max(32)])
 const RestClip = z.object({
   start: z.number().int().nonnegative(), frames: z.number().int().min(1).max(256),
   frameMs: z.number().int().min(40).max(1000),
-  eyeOffsets: z.array(z.tuple([z.number().min(-32).max(32), z.number().min(-32).max(32)])).max(256).optional()
+  eyeOffsets: z.array(EyeOffset).max(256).optional()
 }).refine((clip) => !clip.eyeOffsets || clip.eyeOffsets.length === clip.frames)
 const RestGrid = z.number().int().min(1).max(16)
 export const PetRest = z.object({
@@ -61,12 +62,34 @@ export type PetRig = z.infer<typeof PetRig>
 const Localized = z.object({ zh: z.string().min(1).max(160), en: z.string().min(1).max(160) })
 export const PetMetadata = z.object({ id: PetId, version: PetVersion, name: Localized, description: Localized, eyeTrackingByDefault: z.boolean().optional() })
 const Digest = z.string().regex(/^[a-f0-9]{64}$/)
-const Asset = z.object({ size: z.number().int().positive().max(2 * 1024 * 1024), sha256: Digest })
+export const MAX_PET_PACKAGE_BYTES = 32 * 1024 * 1024
+const MAX_PET_IMAGE_BYTES = 2 * 1024 * 1024
+const MAX_PET_REST_BYTES = 6 * 1024 * 1024
+const MAX_PET_LOOP_BYTES = 4 * 1024 * 1024
+export const PetLoopPose = z.enum(['waiting', 'running', 'review', 'failed', 'nap', 'hang', 'edge-grip'])
+export type PetLoopPose = z.infer<typeof PetLoopPose>
+export const petLoopFile = (pose: PetLoopPose) => `loop-${pose}.webp`
+export const PET_LOOP_FILES = PetLoopPose.options.map(petLoopFile)
+export const petImageByteLimit = (name: string): number => {
+  if (PET_LOOP_FILES.includes(name)) return MAX_PET_LOOP_BYTES
+  return name === 'rest.webp' ? MAX_PET_REST_BYTES : MAX_PET_IMAGE_BYTES
+}
+const asset = (limit: number) => z.object({ size: z.number().int().positive().max(limit), sha256: Digest })
+const Asset = asset(MAX_PET_IMAGE_BYTES)
+const CellSide = z.number().int().min(1).max(256)
+export const PetPoseLoop = asset(MAX_PET_LOOP_BYTES).extend({
+  columns: RestGrid, frames: z.number().int().min(1).max(256), frameMs: z.number().int().min(40).max(1000),
+  crop: z.object({ x: Coordinate.int(), y: Coordinate.int(), width: CellSide, height: CellSide })
+    .refine((c) => c.x + c.width <= 256 && c.y + c.height <= 256),
+  eyeOffsets: z.array(EyeOffset.nullable()).max(256).optional()
+}).refine((loop) => Math.ceil(loop.frames / loop.columns) <= 16 && (!loop.eyeOffsets || loop.eyeOffsets.length === loop.frames))
+export type PetPoseLoop = z.infer<typeof PetPoseLoop>
 export const PET_FILES = ['poses.webp', 'walk.webp', 'face.webp'] as const
 export const PET_TYPING_FILES = ['typing.webp', 'typing-base.webp'] as const
-export const PetManifest = PetMetadata.extend({ format: z.literal(1), rig: PetRig, assets: z.object({
+export const PetManifest = PetMetadata.extend({ format: z.literal(1), atlasScale: z.union([z.literal(1), z.literal(2)]).optional(), rig: PetRig,
+  poseLoops: z.partialRecord(PetLoopPose, PetPoseLoop).optional(), assets: z.object({
   'poses.webp': Asset, 'walk.webp': Asset, 'face.webp': Asset,
-  'typing.webp': Asset.optional(), 'typing-base.webp': Asset.optional(), 'rest.webp': Asset.optional()
+  'typing.webp': Asset.optional(), 'typing-base.webp': Asset.optional(), 'rest.webp': asset(MAX_PET_REST_BYTES).optional()
 }) }).superRefine((manifest, ctx) => {
   if (Boolean(manifest.rig.rest) !== Boolean(manifest.assets['rest.webp'])) {
     ctx.addIssue({ code: 'custom', message: 'Rest animations require a rig and atlas' })
@@ -84,7 +107,7 @@ export function petAssetFiles(manifest: PetManifest): Array<keyof PetManifest['a
   return files
 }
 export const PetCatalogEntry = PetMetadata.extend({
-  size: z.number().int().positive().max(4 * 1024 * 1024), sha256: Digest,
+  size: z.number().int().positive().max(MAX_PET_PACKAGE_BYTES), sha256: Digest,
   url: z.string().url().startsWith('https://'),
   preview: z.string().max(48_000).regex(/^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+=*$/)
 })
@@ -97,8 +120,10 @@ export const PetLibraryState = z.object({
   downloads: z.array(z.object({ id: PetId, received: z.number().nonnegative(), total: z.number().nonnegative() }))
 })
 export type PetLibraryState = z.infer<typeof PetLibraryState>
-export const PetAssetData = z.string().max(3 * 1024 * 1024).regex(/^[A-Za-z0-9+/]+=*$/)
-export const PetResourceData = z.object({ manifest: PetManifest, assets: z.object({ 'poses.webp': PetAssetData, 'walk.webp': PetAssetData, 'face.webp': PetAssetData, 'typing.webp': PetAssetData.optional(), 'typing-base.webp': PetAssetData.optional(), 'rest.webp': PetAssetData.optional() }) }).superRefine((resource, ctx) => {
+const encodedAsset = (limit: number) => z.string().max(4 * Math.ceil(limit / 3)).regex(/^[A-Za-z0-9+/]+=*$/)
+export const PetAssetData = encodedAsset(MAX_PET_IMAGE_BYTES)
+export const PetLoopData = encodedAsset(MAX_PET_LOOP_BYTES)
+export const PetResourceData = z.object({ manifest: PetManifest, assets: z.object({ 'poses.webp': PetAssetData, 'walk.webp': PetAssetData, 'face.webp': PetAssetData, 'typing.webp': PetAssetData.optional(), 'typing-base.webp': PetAssetData.optional(), 'rest.webp': encodedAsset(MAX_PET_REST_BYTES).optional() }) }).superRefine((resource, ctx) => {
   if (Boolean(resource.manifest.rig.rest) !== Boolean(resource.assets['rest.webp'])) {
     ctx.addIssue({ code: 'custom', message: 'Missing or undeclared rest animation data' })
   }

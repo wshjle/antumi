@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { playPetRest, type StandingClock } from './pet-rest-playback'
+import { playPetFrames, type StandingClock } from './pet-rest-playback'
 
 const clip = (start: number, frames = 40) => ({ start, frames, frameMs: 80 })
 const rig = { columns: 12, rows: 16, idle: clip(0), sit: clip(40), performances: [clip(80, 80), clip(160, 16)] }
@@ -11,7 +11,7 @@ describe('standing idle performances', () => {
   it('samples a wait and a performance separately, plays every frame once and rearms', () => {
     vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(.9).mockReturnValue(.5)
     const draw = vi.fn(), end = vi.fn()
-    const stop = playPetRest(rig, 'idle', {}, true, draw, end)
+    const stop = playPetFrames(rig.idle, draw, rig.performances, {}, end)
     vi.advanceTimersByTime(59_999)
     expect(draw.mock.calls.every(([, , show]) => !show)).toBe(true)
     vi.advanceTimersByTime(1 + 16 * 80)
@@ -28,14 +28,13 @@ describe('standing idle performances', () => {
   it('counts only standing time across rests and cancels an interrupted show', () => {
     vi.spyOn(Math, 'random').mockReturnValue(.99999)
     const clock: StandingClock = {}, draw = vi.fn()
-    playPetRest(rig, 'idle', clock, true, draw)()
-    const stand = playPetRest(rig, 'idle', clock, true, draw)
+    const stand = playPetFrames(rig.idle, draw, rig.performances, clock)
     vi.advanceTimersByTime(47_000); stand()
-    const sit = playPetRest(rig, 'sit', clock, true, draw)
+    const sit = playPetFrames(rig.sit, draw)
     vi.advanceTimersByTime(180_000)
     expect(draw.mock.lastCall?.[0]).toBe(rig.sit)
     sit()
-    const resume = playPetRest(rig, 'idle', clock, true, draw)
+    const resume = playPetFrames(rig.idle, draw, rig.performances, clock)
     vi.advanceTimersByTime(72_999)
     expect(draw.mock.lastCall?.[2]).toBe(false)
     vi.advanceTimersByTime(1)

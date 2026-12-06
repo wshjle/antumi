@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
 import { fromBuffer } from 'yauzl'
-import { PET_FILES, PET_TYPING_FILES, petAssetFiles, PetManifest, type PetCatalogEntry } from '@antumi/protocol'
+import { MAX_PET_PACKAGE_BYTES, PET_FILES, PET_LOOP_FILES, PET_TYPING_FILES, PetLoopPose, petAssetFiles, petImageByteLimit, petLoopFile, PetManifest, type PetCatalogEntry } from '@antumi/protocol'
 
-export const MAX_PET_PACKAGE_BYTES = 4 * 1024 * 1024
-const FILES = ['manifest.json', ...PET_FILES, ...PET_TYPING_FILES, 'rest.webp']
+const FILES = ['manifest.json', ...PET_FILES, ...PET_TYPING_FILES, 'rest.webp', ...PET_LOOP_FILES]
 export const petDigest = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex')
 
 export function webpSize(data: Buffer): { width: number; height: number } {
@@ -23,16 +22,26 @@ export function webpSize(data: Buffer): { width: number; height: number } {
 }
 
 export function validatePetFiles(manifest: PetManifest, files: ReadonlyMap<string, Buffer>): void {
+  const scale = manifest.atlasScale ?? 1
   for (const name of petAssetFiles(manifest)) {
     const data = files.get(name), expected = manifest.assets[name]
     if (!data || !expected || data.length !== expected.size || petDigest(data) !== expected.sha256) throw new Error('Pet asset checksum mismatch')
     const { width, height } = webpSize(data)
     if (name === 'rest.webp' && manifest.rig.rest) {
-      if (width !== manifest.rig.rest.columns * 256 || height !== manifest.rig.rest.rows * 256) throw new Error('Pet rest atlas dimensions do not match its rig')
+      if (width !== manifest.rig.rest.columns * 256 * scale || height !== manifest.rig.rest.rows * 256 * scale) throw new Error('Pet rest atlas dimensions do not match its rig')
       continue
     }
     const [w, h] = name === 'poses.webp' ? [1024, 1024] : name === 'walk.webp' ? [1024, 768] : name === 'face.webp' ? [288, 80] : [512, 512]
-    if (width !== w || height !== h) throw new Error('Pet atlas dimensions do not match format 1')
+    if (width !== w * scale || height !== h * scale) throw new Error('Pet atlas dimensions do not match format 1')
+  }
+}
+
+export function validatePetLoop(manifest: PetManifest, pose: PetLoopPose, data: Buffer): void {
+  const loop = manifest.poseLoops?.[pose], scale = manifest.atlasScale ?? 1
+  if (!loop || data.length !== loop.size || petDigest(data) !== loop.sha256) throw new Error('Pet loop checksum mismatch')
+  const { width, height } = webpSize(data)
+  if (width !== loop.columns * loop.crop.width * scale || height !== Math.ceil(loop.frames / loop.columns) * loop.crop.height * scale) {
+    throw new Error('Pet loop dimensions do not match its grid')
   }
 }
 
@@ -50,7 +59,7 @@ export async function unpackPet(data: Buffer, entry: PetCatalogEntry): Promise<{
           const mode = (entry.externalFileAttributes >>> 16) & 0o170000
           if (!FILES.some((name) => name === entry.fileName) || files.has(entry.fileName) || (mode && mode !== 0o100000)) throw new Error('Pet packages only accept the manifest and supported image files')
           total += entry.uncompressedSize
-          if (total > MAX_PET_PACKAGE_BYTES || entry.uncompressedSize > (entry.fileName === 'manifest.json' ? 64 * 1024 : 2 * 1024 * 1024)) throw new Error('Pet package is too large')
+          if (total > MAX_PET_PACKAGE_BYTES || entry.uncompressedSize > (entry.fileName === 'manifest.json' ? 64 * 1024 : petImageByteLimit(entry.fileName))) throw new Error('Pet package is too large')
           const contents = await new Promise<Buffer>((done, failed) => {
             zip.openReadStream(entry, (error, stream) => {
               if (error || !stream) { failed(error ?? new Error('Cannot read pet ZIP')); return }
@@ -72,6 +81,13 @@ export async function unpackPet(data: Buffer, entry: PetCatalogEntry): Promise<{
   })
   const manifest = PetManifest.parse(JSON.parse(files.get('manifest.json')?.toString('utf8') ?? 'null'))
   const expected = ['manifest.json', ...petAssetFiles(manifest)]
+  for (const pose of PetLoopPose.options) {
+    if (!manifest.poseLoops?.[pose]) continue
+    const name = petLoopFile(pose), image = files.get(name)
+    if (!image) throw new Error('Missing pet loop')
+    validatePetLoop(manifest, pose, image)
+    expected.push(name)
+  }
   if (files.size !== expected.length || [...files.keys()].some((name) => !expected.includes(name))) throw new Error('Pet package is incomplete or contains undeclared images')
   if (manifest.id !== entry.id || manifest.version !== entry.version) throw new Error('Pet package identity mismatch')
   validatePetFiles(manifest, files)

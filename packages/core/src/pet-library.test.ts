@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { comparePetVersions, PetCatalog, PetManifest, type PetCatalogEntry } from '@antumi/protocol'
+import { comparePetVersions, PetCatalog, PetLoopPose, petLoopFile, PetManifest, PetResourceData, type PetCatalogEntry } from '@antumi/protocol'
 import rawManifest from '../../desktop/src/renderer/src/assets/pets/clay-manifest.json'
 import catalog from '../../protocol/src/pet-catalog.json'
 import { PetLibrary } from './pet-library'
@@ -62,7 +62,25 @@ describe('downloadable pet packages', () => {
     expect(resource.manifest.rig.rest).toMatchObject({
       idle: { frames: 40, frameMs: 80 }, sit: { frames: 40, frameMs: 80 }, performances: [{ frames: 80, frameMs: 80 }]
     })
-    expect(webpSize(Buffer.from(resource.assets['rest.webp'] ?? '', 'base64'))).toEqual({ width: 2560, height: 4096 })
+    expect(resource.manifest.atlasScale).toBe(2)
+    expect(PetResourceData.safeParse(resource).success).toBe(true)
+    for (const [name, width, height] of [
+      ['poses.webp', 2048, 2048], ['walk.webp', 2048, 1536],
+      ['face.webp', 576, 160], ['rest.webp', 5120, 8192]
+    ] as const) {
+      expect(webpSize(Buffer.from(resource.assets[name] ?? '', 'base64'))).toEqual({ width, height })
+    }
+    const version = resource.manifest.version
+    for (const pose of PetLoopPose.options) {
+      const loop = resource.manifest.poseLoops?.[pose]
+      expect(loop).toMatchObject({ frames: pose === 'hang' ? 40 : 80, frameMs: 80 })
+      const bytes = Buffer.from(await local.readLoop('sumi', version, pose), 'base64')
+      expect(petDigest(bytes)).toBe(loop?.sha256)
+      expect(resource.assets).not.toHaveProperty(petLoopFile(pose))
+    }
+    await expect(local.readLoop('sumi', '1.5.0', 'waiting')).rejects.toThrow()
+    await writeFile(path.join(root, 'sumi', version, petLoopFile('hang')), Buffer.alloc(20))
+    await expect(local.readLoop('sumi', version, 'hang')).rejects.toThrow()
     await local.close()
   })
 
@@ -75,13 +93,13 @@ describe('downloadable pet packages', () => {
       const { catalog, bundled: included } = await bundled.list(true)
       expect(included).toEqual(['sumi'])
       const sumi = catalog.find((pet) => pet.id === 'sumi')
-      expect(sumi?.version).toBe('1.4.0')
+      expect(sumi?.version).toBe('1.7.2')
       expect(catalog.map((pet) => pet.id)).toContain('moss')
       fetch.mockResolvedValueOnce(new Response(JSON.stringify({ format: 1, pets: [entry, { ...sumi, version: '9.0.0' }] })))
       expect((await bundled.list(true)).catalog).toEqual([sumi, ...PetCatalog.parse({ format: 1, pets: [entry] }).pets])
       fetch.mockClear()
       await bundled.install('sumi')
-      expect((await bundled.read('sumi')).manifest.version).toBe('1.4.0')
+      expect((await bundled.read('sumi')).manifest.version).toBe(sumi?.version)
       await bundled.remove('sumi')
       await bundled.install('sumi')
       expect(fetch).not.toHaveBeenCalled()

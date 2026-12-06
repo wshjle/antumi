@@ -1,12 +1,12 @@
 import { mkdir, mkdtemp, readFile, rm, lstat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
-import { comparePetVersions, PetCatalog, PetManifest, PetMetadata, petAssetFiles, type PetCatalogEntry, type PetLibraryState, type PetResourceData } from '@antumi/protocol'
+import { comparePetVersions, PetCatalog, PetManifest, PetMetadata, petAssetFiles, petLoopFile, type PetCatalogEntry, type PetLibraryState, type PetLoopPose, type PetResourceData } from '@antumi/protocol'
 import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
 import fallback from '../../protocol/src/pet-catalog.json' with { type: 'json' }
 import { networkFailure } from './network-failure'
 import { renameWhenFree } from './patient-rename'
-import { unpackPet, validatePetFiles, webpSize } from './pet-package'
+import { unpackPet, validatePetFiles, validatePetLoop, webpSize } from './pet-package'
 import { Rejection } from './rejection'
 
 const Installed = z.array(PetMetadata).max(100)
@@ -121,7 +121,7 @@ export class PetLibrary {
     const files = new Map<string, Buffer>()
     for (const name of petAssetFiles(manifest)) {
       const file = path.join(folder, name), info = await lstat(file)
-      if (!info.isFile() || info.size > 2 * 1024 * 1024) throw new Rejection('pet-invalid')
+      if (!info.isFile() || info.size !== manifest.assets[name]?.size) throw new Rejection('pet-invalid')
       files.set(name, await readFile(file))
     }
     validatePetFiles(manifest, files)
@@ -132,6 +132,17 @@ export class PetLibrary {
       'rest.webp': files.get('rest.webp')?.toString('base64'),
       ...(manifest.rig.typing ? { 'typing.webp': files.get('typing.webp')?.toString('base64') ?? '', 'typing-base.webp': files.get('typing-base.webp')?.toString('base64') ?? '' } : {})
     } }
+  }
+
+  async readLoop(id: string, version: string, pose: PetLoopPose): Promise<string> {
+    if (!this.installed.some((p) => p.id === id && p.version === version)) throw new Rejection('pet-not-installed')
+    const manifest = await this.manifest(id, version), loop = manifest.poseLoops?.[pose]
+    if (!loop) throw new Rejection('pet-invalid')
+    const file = path.join(this.root, id, version, petLoopFile(pose)), info = await lstat(file)
+    if (!info.isFile() || info.size !== loop.size) throw new Rejection('pet-invalid')
+    const data = await readFile(file)
+    validatePetLoop(manifest, pose, data)
+    return data.toString('base64')
   }
 
   async close(): Promise<void> {

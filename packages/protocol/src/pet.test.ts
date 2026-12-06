@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { PET_FILES, petAssetFiles, PetManifest, PetResourceData, PetRest, PetTyping } from './pet'
+import { PET_FILES, petAssetFiles, PetManifest, PetPoseLoop, PetResourceData, PetRest, PetTyping } from './pet'
 import manifest from '../../desktop/src/renderer/src/assets/pets/clay-manifest.json'
+
+it('bounds pose grids, their cropped cells and optional eye registration', () => {
+  const loop = { ...manifest.assets['walk.webp'], columns: 8, frames: 40, frameMs: 80, crop: { x: 20, y: 10, width: 170, height: 242 } }
+  expect(PetPoseLoop.safeParse(loop).success).toBe(true)
+  for (const change of [{ columns: 1 }, { frameMs: 0 }, { crop: { ...loop.crop, x: 100 } }, { eyeOffsets: [null] }]) {
+    expect(PetPoseLoop.safeParse({ ...loop, ...change }).success).toBe(false)
+  }
+  expect(PetManifest.safeParse({ ...manifest, poseLoops: { '../other': loop } }).success).toBe(false)
+})
 
 it('requires declared rest images and keeps all clips and eye offsets inside their grid', () => {
   const idle = { start: 0, frames: 2, frameMs: 80 }

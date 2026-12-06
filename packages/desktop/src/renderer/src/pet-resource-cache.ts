@@ -1,7 +1,24 @@
-import type { PetManifest } from '@antumi/protocol'
+import type { PetLoopPose, PetManifest } from '@antumi/protocol'
 
 export type PetTypingImages = { image: string; base: string }
-export type PetResource = { manifest: PetManifest; atlas: string; walk: string; texture: string; typing?: PetTypingImages; rest?: string }
+export type PetResource = { manifest: PetManifest; atlas: string; walk: string; texture: string; typing?: PetTypingImages; rest?: string; loops?: PetLoopImages }
+
+// Retain compressed URLs with the pet, including reads that finish after its last release.
+export class PetLoopImages {
+  private images = new Map<PetLoopPose, Promise<string>>()
+  constructor(private readonly load: (pose: PetLoopPose) => Promise<string>) {}
+  get(pose: PetLoopPose): Promise<string> {
+    const cached = this.images.get(pose)
+    if (cached) return cached
+    const image = this.load(pose).catch((error: unknown) => { this.images.delete(pose); throw error })
+    this.images.set(pose, image)
+    return image
+  }
+  dispose(): void {
+    for (const image of this.images.values()) void image.then((url) => URL.revokeObjectURL(url), () => {})
+    this.images.clear()
+  }
+}
 
 // Only mounted consumers keep full atlases; settings thumbnails never acquire a resource.
 export class PetResourceCache {

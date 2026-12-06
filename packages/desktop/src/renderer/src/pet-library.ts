@@ -10,7 +10,7 @@ import typing from './assets/pets/clay-typing.webp'
 import typingBase from './assets/pets/clay-typing-base.webp'
 import { base64ToBytes } from './base64'
 import { useCore } from './core-store'
-import { PetResourceCache, type PetResource } from './pet-resource-cache'
+import { PetLoopImages, PetResourceCache, type PetResource } from './pet-resource-cache'
 
 export const BUILTIN_PET: PetResource = { manifest: PetManifest.parse(manifest), atlas, walk, texture, typing: { image: typing, base: typingBase } }
 const initial: PetLibraryState = { catalog: PetCatalog.parse(catalog).pets, installed: [], downloads: [] }
@@ -61,10 +61,14 @@ function resources(rpc: RpcConnection): PetResourceCache {
       const id = key.split('@')[0] ?? ''
       const { manifest, assets } = await rpc.call('pets.read', { id })
       const url = (base64: string) => URL.createObjectURL(new Blob([base64ToBytes(base64)], { type: 'image/webp' }))
+      const loops = manifest.poseLoops && new PetLoopImages(async (pose) => url(await rpc.call('pets.readLoop', { id, version: manifest.version, pose })))
       return { manifest, atlas: url(assets['poses.webp']), walk: url(assets['walk.webp']), texture: url(assets['face.webp']),
-        rest: assets['rest.webp'] ? url(assets['rest.webp']) : undefined,
+        rest: assets['rest.webp'] ? url(assets['rest.webp']) : undefined, loops,
         ...(manifest.rig.typing && assets['typing.webp'] && assets['typing-base.webp'] ? { typing: { image: url(assets['typing.webp']), base: url(assets['typing-base.webp']) } } : {}) }
-    }, (resource) => { for (const url of [resource.atlas, resource.walk, resource.texture, resource.rest, resource.typing?.image, resource.typing?.base]) if (url) URL.revokeObjectURL(url) })
+    }, (resource) => {
+      resource.loops?.dispose()
+      for (const url of [resource.atlas, resource.walk, resource.texture, resource.rest, resource.typing?.image, resource.typing?.base]) if (url) URL.revokeObjectURL(url)
+    })
     caches.set(rpc, cache)
   }
   return cache

@@ -59,6 +59,7 @@ describe('task board', () => {
     expect(pending({ query: 'fix' })).toEqual(['b', 'a'])
     expect(pending({ query: 'web-7' })).toEqual(['c'])
     expect(pending({ project: '/code/web' })).toEqual(['c', 'a'])
+    expect(pending({ project: '/code/web', query: 'fix' })).toEqual(['a'])
     expect(pending({ query: 'fix', agent: 'codex' })).toEqual(['b'])
   })
 
@@ -87,7 +88,8 @@ describe('task board', () => {
       task('b', { repos: [repo('/code/api'), repo('/code/web')], status: 'running', updatedAt: 2 }),
       task('c', { status: 'done', updatedAt: 3 })
     ]
-    expect(boardProjects(tasks)).toEqual(['/code/web', '/code/api'])
+    expect(boardProjects(tasks, ['/code/api', '/code/chat'])).toEqual(['/code/web', '/code/api', '/code/chat'])
+    expect(boardProjects([], ['/code/chat'])).toEqual(['/code/chat'])
   })
 
   it('writes a new task into the projects of the latest task that had any', () => {

@@ -51,11 +51,12 @@ export function boardColumns(tasks: readonly Task[], filter: BoardFilter, sort: 
   })
 }
 
-// Every project a task works in, for the filter: the ones with the most tasks first.
-export function boardProjects(tasks: readonly Task[]): string[] {
+// Projects with tasks come first, followed by known projects that have no tasks yet.
+export function boardProjects(tasks: readonly Task[], known: readonly string[]): string[] {
   const counts = new Map<string, number>()
   for (const task of tasks) for (const repo of task.repos) counts.set(repo.path, (counts.get(repo.path) ?? 0) + 1)
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([path]) => path)
+  const byTaskCount = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([path]) => path)
+  return [...new Set([...byTaskCount, ...known])]
 }
 
 // A task written on the board goes where the latest one went, as its agent does (see defaultAgent).

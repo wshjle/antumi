@@ -12,6 +12,8 @@ import { boardColumns, boardProjects, canDropOn, type BoardColumn, type BoardFil
 import { waitingOn } from '../task-waiting'
 import { saveTaskText } from '../unsaved-edits'
 import { ChatPicker } from './ChatPicker'
+import { sourceProjects, useRecentProjectChoices } from '../project-choices'
+import { ProjectIcon } from './ProjectIcon'
 import { menuPoint, type MenuPoint } from './ContextMenu'
 import { AgentIcon } from './icons'
 import { projectName, projectNames } from './ProjectPicker'
@@ -98,6 +100,7 @@ export function TaskBoard() {
     <section className="task-board" aria-label={t('GitInspector.task')}>
       <header className="task-board-header">
         <h2>{t('GitInspector.task')}</h2>
+        <ProjectFilter tasks={list} value={filter.project} />
         <input
           className="input task-board-search"
           type="search"
@@ -106,7 +109,6 @@ export function TaskBoard() {
           value={filter.query}
           onChange={(event) => useBoardFilter.setState({ query: event.target.value })}
         />
-        <ProjectFilter tasks={list} value={filter.project} />
         <AgentFilter tasks={list} value={filter.agent} />
         <span className="task-board-spacer" />
         <button
@@ -290,14 +292,27 @@ function TaskCard({ task, tasks, now, fresh, renaming, menuOpen, draggable, drag
 
 // The board's filters and sort are the app's pickers, as wide as what they say and opening below.
 function ProjectFilter({ tasks, value }: { tasks: readonly Task[]; value: string | null }) {
-  const projects = useMemo(() => boardProjects(tasks), [tasks, getLocale()])
-  if (projects.length < 2 && value === null) return null
+  const recent = useRecentProjectChoices(true)
+  const projects = useMemo(() => boardProjects(tasks, sourceProjects(recent).map((choice) => choice.path)), [tasks, recent])
+  const paths = value && !projects.includes(value) ? [...projects, value] : projects
+  const names = paths.map(projectName)
   return (
     <ChatPicker
       label={t('TaskBoard.filterByProject')}
       value={value ?? ''}
       placeholder={t('TaskBoard.allProjects')}
-      options={[{ value: '', label: t('TaskBoard.allProjects') }, ...projects.map((project) => ({ value: project, label: projectName(project), description: project }))]}
+      options={[
+        { value: '', label: t('TaskBoard.allProjects') },
+        ...paths.map((path) => {
+          const label = projectName(path)
+          return {
+            value: path,
+            label,
+            icon: <ProjectIcon path={path} />,
+            description: names.indexOf(label) !== names.lastIndexOf(label) ? path : undefined
+          }
+        })
+      ]}
       size="large"
       placement="below"
       onChange={(project) => useBoardFilter.setState({ project: project || null })}

@@ -3,6 +3,11 @@
   "pets": [
     {
       "id": "sumi",
+      "interaction": {
+        "width": 52,
+        "height": 96,
+        "outlineColor": "#ffffff"
+      },
       "version": "1.7.2",
       "name": {
         "zh": "林思雨",

@@ -39,3 +39,15 @@
 .pet-creation-body { max-width: var(--page-reading); color: var(--text); font-size: var(--chat-font-size); line-height: 1.7; overflow-wrap: anywhere; }
 .pet-creation-body :is(h2, h3) { margin: 24px 0 8px; font-size: inherit; }
 .pet-creation-body :is(a, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.settings-row:has(.pet-hit-editor) { flex-wrap: wrap; }
+.settings-row:has(.pet-hit-editor) .settings-row-text { flex: 1 1 26ch; }
+.pet-hit-editor { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
+.pet-hit-preview { position: relative; width: 80px; height: 80px; background: var(--fill-2); border-radius: var(--radius-xs); }
+.pet-hit-preview > span { position: absolute; inset: 0; background-size: 400% 400%; background-repeat: no-repeat; }
+.pet-hit-preview > .pet-hit-guide { position: absolute; inset: 0; margin: auto; width: var(--pet-hit-width); height: var(--pet-hit-height); border: 1px dashed var(--pet-outline, var(--text-muted)); box-shadow: 0 0 0 1px var(--border-2); }
+.pet-hit-fields { display: grid; gap: 6px; font-size: var(--chat-font-small); }
+.pet-hit-fields .pet-size-control input { width: 90px; margin-left: auto; }
+.pet-hit-fields .pet-size-control output { min-width: 4ch; }
+.pet-outline-control { display: flex; gap: 8px; align-items: center; }
+.pet-outline-control input { width: 30px; height: 22px; padding: 0; cursor: pointer; }

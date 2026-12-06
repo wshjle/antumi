@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { visibleConversationIds } from '../core-store'
 import { mergeDesktopPetUnseen, type CompanionSummary } from '../pet-companion-state'
 import { setLocale } from '../i18n'
-import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
+import { setPetInteraction } from '../pet-interaction'
+import { DEFAULT_PREFERENCES, parsePreferences, usePreferences } from '../preferences'
 import { PetEventToast } from './PetEventToast'
 import { PetHud } from './PetHud'
 import { PetSettings } from './PetSettings'
@@ -193,6 +194,16 @@ describe('PetSettings', () => {
     expect(html).toContain('通知音效')
     expect(html).toContain('贴边迷你模式')
     expect(html).toContain('记住桌面位置')
+  })
+
+  it('saves independent rectangles and colors across reloads and resets only the selected pet', () => {
+    setPetInteraction('clay', { height: 80 })
+    setPetInteraction('sumi', { width: 40, outlineColor: '#ffffff' })
+    setPetInteraction('sumi', { height: 90 })
+    const saved = parsePreferences(JSON.parse(JSON.stringify(usePreferences.getState())))
+    expect(saved.petInteraction).toEqual({ clay: { height: 80 }, sumi: { width: 40, height: 90, outlineColor: '#ffffff' } })
+    setPetInteraction('sumi')
+    expect(usePreferences.getState().petInteraction).toEqual({ clay: { height: 80 } })
   })
 
   it('hides desktop mode option when platform disables desktop pet (e.g. Wayland)', () => {

@@ -58,6 +58,9 @@ describe('downloadable pet packages', () => {
   it('installs and reads the local Lin Siyu pack with both breathing loops and its idle show', async () => {
     const local = new PetLibrary(root, { developmentDirectory: path.resolve(import.meta.dirname, '../../../community/pets/sumi') })
     await local.load(); await local.list(true); await local.install('sumi')
+    expect((await local.list()).catalog.find((pet) => pet.id === 'sumi')?.interaction).toEqual({
+      width: 52, height: 96, outlineColor: '#ffffff'
+    })
     const resource = await local.read('sumi')
     expect(resource.manifest.rig.rest).toMatchObject({
       idle: { frames: 40, frameMs: 80 }, sit: { frames: 40, frameMs: 80 }, performances: [{ frames: 80, frameMs: 80 }]

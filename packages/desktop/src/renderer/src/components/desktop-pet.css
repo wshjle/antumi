@@ -17,18 +17,13 @@
   justify-content: center;
   touch-action: none;
   cursor: grab;
+  pointer-events: none;
   transition: transform 140ms ease-out;
 }
 
 .desktop-pet-anchor[data-dragging='true'] {
   cursor: grabbing;
   transition: none;
-}
-
-.desktop-pet-anchor:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-lg);
 }
 
 .desktop-pet-sprite-wrap {
@@ -66,6 +61,7 @@
 
 /* Below the status badge, which takes the same corner in mini mode. */
 .desktop-pet-mini-restore {
+  pointer-events: auto;
   position: absolute;
   top: 16px;
   left: -8px;

@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { PET_FILES, petAssetFiles, PetManifest, PetPoseLoop, PetResourceData, PetRest, PetTyping } from './pet'
 import manifest from '../../desktop/src/renderer/src/assets/pets/clay-manifest.json'
 
+it('accepts optional interaction dimensions and limits the outline to hex colors', () => {
+  const interaction = { width: 52, height: 96, outlineColor: '#ffffff' }
+  expect(PetManifest.parse({ ...manifest, interaction }).interaction).toEqual(interaction)
+  expect(PetManifest.parse(manifest).interaction).toBeUndefined()
+  for (const patch of [{ width: 0 }, { height: 101 }, { outlineColor: 'url(x)' }]) {
+    expect(PetManifest.safeParse({ ...manifest, interaction: { ...interaction, ...patch } }).success).toBe(false)
+  }
+})
+
 it('bounds pose grids, their cropped cells and optional eye registration', () => {
   const loop = { ...manifest.assets['walk.webp'], columns: 8, frames: 40, frameMs: 80, crop: { x: 20, y: 10, width: 170, height: 242 } }
   expect(PetPoseLoop.safeParse(loop).success).toBe(true)

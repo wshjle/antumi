@@ -1,0 +1,19 @@
+.pet-hitbox {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--pet-hit-width);
+  height: var(--pet-hit-height);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: var(--radius-xs);
+}
+.pet-hitbox:focus-visible {
+  outline: 2px solid var(--pet-outline, var(--focus));
+  outline-offset: 2px;
+}
+[data-pet-outline] .pet-art {
+  filter: drop-shadow(-.75px 0 var(--pet-outline)) drop-shadow(.75px 0 var(--pet-outline))
+          drop-shadow(0 -.75px var(--pet-outline)) drop-shadow(0 .75px var(--pet-outline));
+}

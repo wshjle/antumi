@@ -1,10 +1,11 @@
 import { SupportActions } from './ContactAuthor'
 import { useEffect, useId, useRef, useState } from 'react'
-import { comparePetVersions, RpcError } from '@antumi/protocol'
+import { comparePetVersions, MIN_PET_HIT_PERCENT, RpcError } from '@antumi/protocol'
 import { MAX_PET_SIZE, MIN_PET_SIZE, type PetMode } from '../../../shared/desktop-pet'
 import { canShowDesktopPet, resetDesktopPetPosition } from '../desktop-bridge'
 import { getLocale, t, useLocale } from '../i18n'
-import { BUILTIN_PET, cancelPet, installPet, refreshPets, removePet, usePetLibrary, usePetLibraryStore } from '../pet-library'
+import { BUILTIN_PET, cancelPet, installPet, refreshPets, removePet, usePetLibrary, usePetLibraryStore, usePetResource } from '../pet-library'
+import { petInteractionStyle, setPetInteraction, usePetInteraction } from '../pet-interaction'
 import { playPetSound } from '../pet-sound'
 import { DEFAULT_PREFERENCES, setPreference, usePetEyeTracking, usePreferences } from '../preferences'
 import { Resettable, Segmented, SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
@@ -69,6 +70,35 @@ export function PetStylePicker({ labelId }: { labelId: string }) {
     {!supported && <p className="settings-note">{t('Pet.downloadUnavailable')}</p>}
     {problem && <p className="pet-style-error" role="alert">{problem}<SupportActions error={problem} /></p>}
   </>
+}
+
+function PetInteractionSettings({ id }: { id: string }) {
+  const interaction = usePetInteraction(id)
+  const saved = usePreferences((s) => s.petInteraction[id])
+  const resource = usePetResource(id)
+  const title = t('Pet.hitbox')
+  return <SettingsRow label={title} description={t('Pet.hitboxDescription')} control={(labelId) => (
+    <Resettable changed={!!saved} label={title} onReset={() => setPetInteraction(id)}>
+      <div className="pet-hit-editor" role="group" aria-labelledby={labelId} style={petInteractionStyle(interaction)}>
+        <div className="pet-hit-preview" data-pet-outline={interaction.outlineColor} aria-hidden="true">
+          {resource.manifest.id === id && <span className="pet-art" style={{ backgroundImage: `url(${resource.atlas})` }} />}
+          <span className="pet-hit-guide" />
+        </div>
+        <div className="pet-hit-fields">
+          {(['width', 'height'] as const).map((axis) => <label className="pet-size-control" key={axis}>
+            {t(axis === 'width' ? 'Pet.hitWidth' : 'Pet.hitHeight')}
+            <input type="range" min={MIN_PET_HIT_PERCENT} max={100} value={interaction[axis]}
+              onChange={(event) => setPetInteraction(id, { [axis]: Number(event.target.value) })} />
+            <output>{interaction[axis]}%</output>
+          </label>)}
+          <label className="pet-outline-control">{t('Pet.outlineColor')}
+            <input type="color" value={interaction.outlineColor ?? resource.manifest.rig.eyes.ink} onChange={(event) => setPetInteraction(id, { outlineColor: event.target.value })} />
+            {interaction.outlineColor ?? t('Pet.defaultColor')}
+          </label>
+        </div>
+      </div>
+    </Resettable>
+  )} />
 }
 
 export function PetSettings() {
@@ -182,6 +212,7 @@ export function PetSettings() {
             </Resettable>
           )}
         />
+        <PetInteractionSettings id={style} />
         <SettingsRow
           label={t('Pet.opacity')}
           description={t('Pet.opacityDescription')}

@@ -13,6 +13,8 @@ import { planPeek, visiblePeekHead, type PeekPlan } from '../pet-peek'
 import { Interrupted, type Say, type StageApi, type Surface } from '../pet-stage-api'
 import { avoidRects, hideReason } from '../pet-yield'
 import { ONE_SHOT_POSES, type PetPose, type PetSkin } from './pet-skin'
+import { petInteractionStyle, usePetInteraction } from '../pet-interaction'
+import './pet-hitbox.css'
 import './pet-stage.css'
 import { PetSpeech } from './PetSpeech'
 
@@ -63,6 +65,7 @@ export function PetStage({
   onHiddenChange?: (hidden: boolean) => void
   ref?: Ref<PetStageHandle>
 }) {
+  const interaction = usePetInteraction(skin.id)
   const stageRef = useRef<HTMLDivElement>(null)
   const walkerRef = useRef<HTMLDivElement>(null)
   const facingRef = useRef<HTMLDivElement>(null)
@@ -597,8 +600,7 @@ export function PetStage({
       activityAt = Date.now()
       const at = live.size ? actualPosition() : pos
       startGaze(at)
-      const hit = occupied(at)
-      const hovering = hit && pointer.x > hit.left && pointer.x < hit.right && pointer.y > hit.top && pointer.y < hit.bottom
+      const hovering = event.target instanceof Node && walker.contains(event.target)
       if (!hovering) hoverSince = 0
       else if (!hoverSince) hoverSince = Date.now()
     }
@@ -748,9 +750,10 @@ export function PetStage({
   return (
     <div ref={stageRef} className="pet-stage" data-hidden={hidden ?? undefined} data-paused={hidden !== null || undefined}>
       <div className="pet-clip" style={clipStyle}>
-        <div ref={walkerRef} className="pet-walker" role="button" tabIndex={hidden ? -1 : 0} aria-label={t('Pet.ariaName')} style={{ width: skin.width, height: skin.height, marginLeft: -skin.width / 2, marginTop: -skin.height }} data-dragging={dragging || undefined}>
+        <div ref={walkerRef} className="pet-walker" data-pet-outline={interaction.outlineColor || undefined} style={{ ...petInteractionStyle(interaction), width: skin.width, height: skin.height, marginLeft: -skin.width / 2, marginTop: -skin.height }} data-dragging={dragging || undefined}>
           <div ref={facingRef} className="pet-facing" style={opacity < 100 ? { opacity: opacity / 100 } : undefined}>{skin.render({ pose, walking, lookX: look.x, lookY: look.y, reduced, paused: hidden !== null, allowIdleShow: !overlayOpen && !dnd })}</div>
           <div ref={turnRef} className="pet-turn" aria-hidden="true" />
+          <div className="pet-hitbox" role="button" tabIndex={hidden ? -1 : 0} aria-label={t('Pet.ariaName')} />
           {statusBadge}
         </div>
       </div>

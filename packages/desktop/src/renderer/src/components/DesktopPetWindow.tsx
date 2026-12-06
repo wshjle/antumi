@@ -32,6 +32,8 @@ import { PetHud } from './PetHud'
 import { PetPermissionBubble } from './PetPermissionBubble'
 import { usePetSkin } from './PetSprite'
 import { PetStatusBadge } from './PetStatusBadge'
+import { petInteractionStyle, usePetInteraction } from '../pet-interaction'
+import './pet-hitbox.css'
 import './desktop-pet.css'
 
 const useDesktopPetGeometry = create<DesktopPetGeometry | null>()(() => null)
@@ -133,6 +135,7 @@ export function DesktopPetWindow() {
   const workFailure = useCore((s) => s.workFailure)
 
   const skin = usePetSkin(petStyle, petSize, false)
+  const interaction = usePetInteraction(skin.id)
   const [dismissedRequests, setDismissedRequests] = useState<ReadonlySet<string>>(() => new Set())
   const [pickedRequestId, setPickedRequestId] = useState<string | null>(null)
   const [permissionForced, setPermissionForced] = useState(false)
@@ -583,9 +586,12 @@ export function DesktopPetWindow() {
         // Prevent a pointerenter fired by post-snap window shrinking from immediately un-tucking the pet.
         suppressPeekUntil.current = Date.now() + 650
         dragDesktopPet({ phase: 'end', screenX: e.screenX, screenY: e.screenY })
-      } else {
+      } else if (e.type === 'pointerup') {
         handlePetClickRef.current()
       }
+      // Captured events still target the pet after the pointer has left the rectangle.
+      const underPointer = document.elementFromPoint(e.clientX, e.clientY)
+      syncInteractive(Boolean(underPointer?.closest('[data-pet-interactive]')))
     }
 
     target.setPointerCapture(event.pointerId)
@@ -653,26 +659,24 @@ export function DesktopPetWindow() {
       <div
         ref={petRef}
         className="desktop-pet-anchor"
-        role="button"
-        tabIndex={0}
-        aria-label={t('Pet.ariaName')}
-        data-pet-interactive
+        data-pet-outline={interaction.outlineColor || undefined}
         data-dragging={dragging || undefined}
         data-mini-edge={miniEdge ?? undefined}
         data-tucked={tucked || undefined}
         data-facing={facing}
-        style={{ left: petLeft, top: petTop, width: petSize, height: petSize }}
+        style={{ ...petInteractionStyle(interaction), left: petLeft, top: petTop, width: petSize, height: petSize }}
         onPointerEnter={handlePetEnter}
         onPointerLeave={handlePetLeave}
-        onPointerDown={handlePointerDown}
-        onContextMenu={handleContextMenu}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handlePetClick() }
-        }}
       >
         <div className="desktop-pet-sprite-wrap" style={spriteStyle}>
           {grip ? grip.render(reduced) : skin.render({ pose, walking: false, lookX: look.x, lookY: look.y, reduced,
             allowIdleShow: !petDnd && !menuOpen && hudMode === 'closed' && !finishedIdleShow, onIdleShowEnd: finishIdleShow })}
+          <div className="pet-hitbox" role="button" tabIndex={0} aria-label={t('Pet.ariaName')} data-pet-interactive
+            onPointerDown={handlePointerDown} onContextMenu={handleContextMenu}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handlePetClick() }
+            }}
+          />
         </div>
         <PetStatusBadge summary={summary} dnd={petDnd} reduced={reduced} />
         {miniEdge && peekExpanded && !dragging && (

@@ -1,4 +1,4 @@
-import { ModelProviderId, AgentKind, ChatPermissionMode, LanguagePreference, TranslateLanguage } from '@antumi/protocol'
+import { PetId, PetInteraction, ModelProviderId, AgentKind, ChatPermissionMode, LanguagePreference, TranslateLanguage } from '@antumi/protocol'
 import { z } from 'zod'
 import { create } from 'zustand'
 import { BACKDROPS, BACKDROP_MODES, BACKDROP_SCOPES, BACKDROP_FITS } from './backdrops'
@@ -50,6 +50,7 @@ const Preferences = z.object({
   backdropFit: z.enum(BACKDROP_FITS).catch('cover'),
   wallpaper: WallpaperAsset.nullable().catch(null),
   petStyle: PetStylePreference,
+  petInteraction: z.record(PetId, PetInteraction).catch({}),
   petEyeTracking: z.record(z.string(), z.boolean()).catch({}),
   petLevel: PetLevelPreference,
   petSize: PetSizePreference,

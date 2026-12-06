@@ -60,7 +60,13 @@ export const PetRig = z.object({
 })
 export type PetRig = z.infer<typeof PetRig>
 const Localized = z.object({ zh: z.string().min(1).max(160), en: z.string().min(1).max(160) })
-export const PetMetadata = z.object({ id: PetId, version: PetVersion, name: Localized, description: Localized, eyeTrackingByDefault: z.boolean().optional() })
+export const MIN_PET_HIT_PERCENT = 10
+const HitPercent = z.number().int().min(MIN_PET_HIT_PERCENT).max(100)
+export const PetInteraction = z.object({
+  width: HitPercent.optional(), height: HitPercent.optional(), outlineColor: Color.optional()
+})
+export type PetInteraction = z.infer<typeof PetInteraction>
+export const PetMetadata = z.object({ id: PetId, version: PetVersion, name: Localized, description: Localized, interaction: PetInteraction.optional(), eyeTrackingByDefault: z.boolean().optional() })
 const Digest = z.string().regex(/^[a-f0-9]{64}$/)
 export const MAX_PET_PACKAGE_BYTES = 32 * 1024 * 1024
 const MAX_PET_IMAGE_BYTES = 2 * 1024 * 1024

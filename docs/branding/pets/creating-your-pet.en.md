@@ -35,6 +35,8 @@ Set `"frameMode": "whole"` in `rig.json` to play each walking frame with its own
 
 The optional typing pose requires both `typing.webp` and `typing-base.webp` (512 × 512 each), together with `rig.typing`. The first shows the complete character at a computer with both hands on the keys; the second removes both arms and fills in the body and keyboard. Incomplete sets fail validation. Start with the three base images for a first pet.
 
+Set `"interaction": { "width": 52, "height": 96, "outlineColor": "#ffffff" }` in the manifest or catalog entry to define a centered interaction rectangle and character outline. Width and height are integer percentages from 10 to 100 and default to the full frame. The color is a six-digit hex value. Users can preview and adjust each pet under **Settings → Pet**.
+
 ## 2. Register the head, eyes, and walk
 
 Copy an existing pet in the [pet resource repository](https://github.com/flyhero/antumi-pets) to `pets/<your-pet-id>/`, using its `rig.json` as a starting point. Measure the new artwork rather than keeping the old coordinates after replacing the images.

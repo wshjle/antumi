@@ -31,11 +31,11 @@ pets/
 
 下载文件先在内存中受限读取，校验后写入暂存目录，最后原子切换安装记录。下载、校验或写入失败时不替换旧安装；重试不会沿用半包。同一宠物的重复请求共用正在进行的安装。
 
-下载只接受目录中 `flyhero/antumi-pets` 的 HTTPS Release URL。ZIP 和解压后的文件总量各限 32 MiB，根目录包含 manifest、三张必需图集及清单声明的可选打字、闲置或姿势循环图集。闲置图集最多 6 MiB，单张姿势循环图集最多 4 MiB，其他图片各限 2 MiB，先核对摘要和 WebP 尺寸再交给 renderer。小预览尺寸也受限。
+下载只接受目录中 `flyhero/antumi-pets` 的 HTTPS Release URL。ZIP 和解压后的文件总量各限 40 MiB，根目录包含 manifest、三张必需图集及清单声明的可选打字、闲置、姿势循环和表演图集。闲置图集最多 6 MiB，单张姿势循环图集最多 4 MiB，姿势表演图集最多 10 MiB，其他图片各限 2 MiB，先核对摘要和 WebP 尺寸再交给 renderer。小预览尺寸也受限。
 
 可选的 `rest.webp` 默认以 256 × 256 为一格，按行排列。清单设置 `atlasScale: 2` 时，所有图集的宽高翻倍，动作仍使用原有逻辑坐标。`rig.rest` 指定 `columns`、`rows`、站姿 `idle`、坐姿 `sit` 和表演列表 `performances`。每段动作有从 0 起算的 `start`、帧数 `frames` 和每帧毫秒数 `frameMs`。呼吸动作可用 `eyeOffsets` 指定每帧相对静姿的眼部偏移 [x, y]。增加表演时，将完整帧放入图集，并向列表追加相应片段。
 
-可选的 `manifest.poseLoops` 以 `waiting / running / review / failed / nap / hang / edge-grip` 为键。每项对应 ZIP 根目录的 `loop-<键>.webp`，记录文件大小与 SHA-256、列数、帧数和帧时。裁切矩形 `crop` 使用 256 单位的完整画布坐标，实际像素随 `atlasScale` 缩放。各帧从左到右、从上到下播放。`eyeOffsets` 可逐帧指定视线覆盖层偏移，值为 `null` 时显示原画中的眨眼。首次进入相应姿势时通过 `pets.readLoop` 读取该版本的图集。
+可选的 `manifest.poseLoops` 以 `waiting / running / review / failed / nap / hang / edge-grip` 为键。每项对应 ZIP 根目录的 `loop-<键>.webp`，记录文件大小与 SHA-256、列数、帧数和帧时。裁切矩形 `crop` 使用 256 单位的完整画布坐标，实际像素随 `atlasScale` 缩放。各帧从左到右、从上到下播放。`eyeOffsets` 可逐帧指定视线覆盖层偏移，值为 `null` 时显示原画中的眨眼。首次进入相应姿势时通过 `pets.readLoop` 读取该版本的图集。可在循环项内声明独立的 `performances` 图集（`columns`、`rows`、`crop`、`clips`、`size`、`sha256`），对应 ZIP 中的 `performances-<键>.webp`。每个片段指定 `start`、`frames`、`frameMs`。该姿势累计播放 60–120 秒后随机抽取一段，播完回到原循环。
 
 ## 使用与内存
 

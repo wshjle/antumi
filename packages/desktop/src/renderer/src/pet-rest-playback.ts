@@ -1,12 +1,12 @@
 import type { PetPoseLoop } from '@antumi/protocol'
 
 export type PetFrameClip = Pick<PetPoseLoop, 'frames' | 'frameMs' | 'eyeOffsets'> & { start?: number }
-export type StandingClock = { remainingMs?: number }
+export type PerformanceClock = { remainingMs?: number }
 const nextInterval = () => 60_000 + Math.random() * 60_000
 
-// Only standing accrues a performance budget. Other authored poses just repeat their clip.
+// Each eligible pose accrues its own visible playback time across interruptions.
 export function playPetFrames(loop: PetFrameClip, draw: (clip: PetFrameClip, index: number, performing: boolean) => void,
-  shows?: readonly PetFrameClip[], clock?: StandingClock, onShowEnd?: () => void) {
+  shows?: readonly PetFrameClip[], clock?: PerformanceClock, onShowEnd?: () => void) {
   let clip = loop, start = performance.now()
   const eligible = clock && shows?.length
   let due = eligible ? start + (clock.remainingMs ?? nextInterval()) : Infinity

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { PetLoopPose } from '@antumi/protocol'
 import { PetFrames } from './PetFrames'
-import type { StandingClock } from '../pet-rest-playback'
+import type { PerformanceClock } from '../pet-rest-playback'
 import { BUILTIN_PET, usePetResource } from '../pet-library'
-import type { PetResource } from '../pet-resource-cache'
+import type { PetLoopImages, PetResource } from '../pet-resource-cache'
 import { PET_FRAME_SIZE, petRestOffsetRatio, petSitOffsetRatio, petWalkLayout } from '../pet-art-layout'
 import { petGait } from '../pet-gait'
 import { petFace } from '../pet-face'
@@ -19,20 +19,20 @@ const FRAME: Record<PetPose, number> = {
   jumping: 6, sit: 7, nap: 8, hang: 9, peek: 0, sprint: 11
 }
 
-function usePoseImage(resource: PetResource, pose: PetLoopPose | undefined) {
-  const [loaded, setLoaded] = useState<{ resource: PetResource; pose: PetLoopPose; url: string } | null>(null)
+function usePoseImage(images: PetLoopImages | undefined, pose: PetLoopPose | undefined) {
+  const [loaded, setLoaded] = useState<{ images: PetLoopImages; pose: PetLoopPose; url: string } | null>(null)
   useEffect(() => {
-    if (!pose || !resource.loops) return
+    if (!pose || !images) return
     let live = true
-    void resource.loops.get(pose).then(async (url) => {
+    void images.get(pose).then(async (url) => {
       if (!live) return
       const image = new Image(); image.src = url
       await image.decode()
-      if (live) setLoaded({ resource, pose, url })
+      if (live) setLoaded({ images, pose, url })
     }).catch(() => { /* Keep the static pose when a loop is unavailable. */ })
     return () => { live = false }
-  }, [resource, pose])
-  return loaded?.resource === resource && loaded.pose === pose ? loaded.url : undefined
+  }, [images, pose])
+  return loaded && loaded.images === images && loaded.pose === pose ? loaded.url : undefined
 }
 
 export function PetSprite({ resource = BUILTIN_PET, pose: requestedPose, walking, lookX, lookY, reduced, paused = false, allowIdleShow = true, onIdleShowEnd, size = 80 }:
@@ -43,10 +43,13 @@ export function PetSprite({ resource = BUILTIN_PET, pose: requestedPose, walking
   const pose = edge || (requestedPose === 'peek' && rig.peekMode === 'whole') ? 'idle' : requestedPose
   const loopPose = !reduced && !walking && manifest.poseLoops ? PetLoopPose.options.find((p) => p === requestedPose && manifest.poseLoops?.[p]) : undefined
   const loop = loopPose && manifest.poseLoops?.[loopPose]
-  const loopImage = usePoseImage(resource, loopPose)
+  const loopImage = usePoseImage(resource.loops, loopPose)
+  const showAtlas = allowIdleShow && loop ? loop.performances : undefined
+  const showImage = usePoseImage(resource.performances, showAtlas ? loopPose : undefined)
   const whole = rig.frameMode === 'whole'
   const eyeTracking = usePetEyeTracking(style, manifest.eyeTrackingByDefault)
-  const standingClock = useMemo<StandingClock>(() => ({}), [resource])
+  const poseClocks = useMemo(() => new Map(PetLoopPose.options.map((p) => [p, {}] as const)), [resource])
+  const standingClock = useMemo<PerformanceClock>(() => ({}), [resource])
   useEffect(() => {
     if (reduced) return
     const image = new Image(); image.src = walk
@@ -93,7 +96,8 @@ export function PetSprite({ resource = BUILTIN_PET, pose: requestedPose, walking
     clip={rig.rest[restPose]} image={resource.rest} pose={restPose} clock={standingClock} paused={paused}
     shows={restPose === 'idle' && allowIdleShow ? rig.rest.performances : undefined} onShowEnd={onIdleShowEnd}>{eyes}</PetFrames>
   const cycle = loop && loopImage && <PetFrames key={loopPose} columns={loop.columns} rows={Math.ceil(loop.frames / loop.columns)}
-    clip={loop} crop={loop.crop} image={loopImage} pose={requestedPose} paused={paused}>{eyes}</PetFrames>
+    clip={loop} crop={loop.crop} image={loopImage} pose={requestedPose} paused={paused} clock={loopPose ? poseClocks.get(loopPose) : undefined}
+    shows={showImage ? showAtlas?.clips : undefined} showAtlas={showAtlas} showImage={showImage}>{eyes}</PetFrames>
   return (
     <span className="pet-art" style={timing} data-style={style} data-pose={edge ? requestedPose : pose} data-pose-loop={loopImage ? loopPose : undefined} data-working={work ? true : undefined} data-walking={walking || undefined} data-rigged={splitHead || undefined} data-reduced={reduced || undefined} aria-hidden="true">
       {cycle ?? work ?? rest ?? <>{body}{head}</>}

@@ -1,7 +1,7 @@
 import type { PetLoopPose, PetManifest } from '@antumi/protocol'
 
 export type PetTypingImages = { image: string; base: string }
-export type PetResource = { manifest: PetManifest; atlas: string; walk: string; texture: string; typing?: PetTypingImages; rest?: string; loops?: PetLoopImages }
+export type PetResource = { manifest: PetManifest; atlas: string; walk: string; texture: string; typing?: PetTypingImages; rest?: string; loops?: PetLoopImages; performances?: PetLoopImages }
 
 // Retain compressed URLs with the pet, including reads that finish after its last release.
 export class PetLoopImages {

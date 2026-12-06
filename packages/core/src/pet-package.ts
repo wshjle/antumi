@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { fromBuffer } from 'yauzl'
-import { MAX_PET_PACKAGE_BYTES, PET_FILES, PET_LOOP_FILES, PET_TYPING_FILES, PetLoopPose, petAssetFiles, petImageByteLimit, petLoopFile, PetManifest, type PetCatalogEntry } from '@antumi/protocol'
+import { MAX_PET_PACKAGE_BYTES, PET_FILES, PET_LOOP_FILES, PET_PERFORMANCE_FILES, PET_TYPING_FILES, PetLoopPose, petAssetFiles, petImageByteLimit, petLoopFile, petPerformanceFile, PetManifest, type PetCatalogEntry } from '@antumi/protocol'
 
-const FILES = ['manifest.json', ...PET_FILES, ...PET_TYPING_FILES, 'rest.webp', ...PET_LOOP_FILES]
+const FILES = ['manifest.json', ...PET_FILES, ...PET_TYPING_FILES, 'rest.webp', ...PET_LOOP_FILES, ...PET_PERFORMANCE_FILES]
 export const petDigest = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex')
 
 export function webpSize(data: Buffer): { width: number; height: number } {
@@ -36,11 +36,13 @@ export function validatePetFiles(manifest: PetManifest, files: ReadonlyMap<strin
   }
 }
 
-export function validatePetLoop(manifest: PetManifest, pose: PetLoopPose, data: Buffer): void {
+export function validatePetLoop(manifest: PetManifest, pose: PetLoopPose, data: Buffer, performances = false): void {
   const loop = manifest.poseLoops?.[pose], scale = manifest.atlasScale ?? 1
-  if (!loop || data.length !== loop.size || petDigest(data) !== loop.sha256) throw new Error('Pet loop checksum mismatch')
+  const atlas = performances ? loop?.performances : loop
+  if (!atlas || data.length !== atlas.size || petDigest(data) !== atlas.sha256) throw new Error('Pet loop checksum mismatch')
+  const rows = 'rows' in atlas ? atlas.rows : Math.ceil(atlas.frames / atlas.columns)
   const { width, height } = webpSize(data)
-  if (width !== loop.columns * loop.crop.width * scale || height !== Math.ceil(loop.frames / loop.columns) * loop.crop.height * scale) {
+  if (width !== atlas.columns * atlas.crop.width * scale || height !== rows * atlas.crop.height * scale) {
     throw new Error('Pet loop dimensions do not match its grid')
   }
 }
@@ -87,6 +89,12 @@ export async function unpackPet(data: Buffer, entry: PetCatalogEntry): Promise<{
     if (!image) throw new Error('Missing pet loop')
     validatePetLoop(manifest, pose, image)
     expected.push(name)
+    if (manifest.poseLoops[pose]?.performances) {
+      const showName = petPerformanceFile(pose), shows = files.get(showName)
+      if (!shows) throw new Error('Missing pet performances')
+      validatePetLoop(manifest, pose, shows, true)
+      expected.push(showName)
+    }
   }
   if (files.size !== expected.length || [...files.keys()].some((name) => !expected.includes(name))) throw new Error('Pet package is incomplete or contains undeclared images')
   if (manifest.id !== entry.id || manifest.version !== entry.version) throw new Error('Pet package identity mismatch')

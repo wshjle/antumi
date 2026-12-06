@@ -70,8 +70,8 @@ Resource packs must meet these requirements:
 
 - Use `format: 1`. The id is at most 64 characters, starts with a lowercase letter, and contains only lowercase letters, digits, and hyphens. Choose a new id rather than replacing clay, moss, or zip. Use three numeric version components, such as `1.0.0`.
 - Supply zh and en names and descriptions, each 1–160 characters. The manifest id and version must match the catalog entry.
-- The ZIP root contains only `manifest.json`, the three base WebP images, and any declared typing, rest or pose-loop images. Exclude wrapping folders, `rig.json`, previews, scripts, duplicate files, and symbolic links. The build script embeds rig data in the manifest.
-- Both the ZIP and the total extracted contents must be at most 32 MiB. The rest atlas is limited to 6 MiB, each pose loop to 4 MiB, each other WebP to 2 MiB and the manifest to 64 KiB. Image dimensions, byte counts, and SHA-256 digests must match.
+- The ZIP root contains only `manifest.json`, the three base WebP images, and any declared typing, rest, pose-loop or performance atlases. Exclude wrapping folders, `rig.json`, previews, scripts, duplicate files, and symbolic links. The build script embeds rig data in the manifest.
+- Both the ZIP and the total extracted contents must be at most 40 MiB. The rest atlas is limited to 6 MiB, each pose loop to 4 MiB, each pose performance atlas to 10 MiB, each other WebP to 2 MiB and the manifest to 64 KiB. Image dimensions, byte counts, and SHA-256 digests must match.
 - Catalog previews may be PNG or WebP, at most 512px on each side, with an encoded data URL no longer than 48,000 characters. The existing build script reads `preview.png`.
 
 ## 4. Preview in a development build

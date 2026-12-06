@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, lstat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
-import { comparePetVersions, PetCatalog, PetManifest, PetMetadata, petAssetFiles, petLoopFile, type PetCatalogEntry, type PetLibraryState, type PetLoopPose, type PetResourceData } from '@antumi/protocol'
+import { comparePetVersions, PetCatalog, PetManifest, PetMetadata, petAssetFiles, petLoopFile, petPerformanceFile, type PetCatalogEntry, type PetLibraryState, type PetLoopPose, type PetResourceData } from '@antumi/protocol'
 import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
 import fallback from '../../protocol/src/pet-catalog.json' with { type: 'json' }
 import { networkFailure } from './network-failure'
@@ -134,14 +134,16 @@ export class PetLibrary {
     } }
   }
 
-  async readLoop(id: string, version: string, pose: PetLoopPose): Promise<string> {
+  async readLoop(id: string, version: string, pose: PetLoopPose, performances = false): Promise<string> {
     if (!this.installed.some((p) => p.id === id && p.version === version)) throw new Rejection('pet-not-installed')
     const manifest = await this.manifest(id, version), loop = manifest.poseLoops?.[pose]
-    if (!loop) throw new Rejection('pet-invalid')
-    const file = path.join(this.root, id, version, petLoopFile(pose)), info = await lstat(file)
-    if (!info.isFile() || info.size !== loop.size) throw new Rejection('pet-invalid')
+    const atlas = performances ? loop?.performances : loop
+    if (!atlas) throw new Rejection('pet-invalid')
+    const name = performances ? petPerformanceFile(pose) : petLoopFile(pose)
+    const file = path.join(this.root, id, version, name), info = await lstat(file)
+    if (!info.isFile() || info.size !== atlas.size) throw new Rejection('pet-invalid')
     const data = await readFile(file)
-    validatePetLoop(manifest, pose, data)
+    validatePetLoop(manifest, pose, data, performances)
     return data.toString('base64')
   }
 

@@ -693,6 +693,7 @@ export function createRpcHandlers(
     'pets.remove': ({ id }) => petLibrary().remove(id),
     'pets.read': ({ id }) => petLibrary().read(id),
     'pets.readLoop': ({ id, version, pose }) => petLibrary().readLoop(id, version, pose),
+    'pets.readPerformances': ({ id, version, pose }) => petLibrary().readLoop(id, version, pose, true),
     'system.hello': ({ client, reads }, connection) => {
       connection.reads = new Set(reads ?? [])
       if (client?.kind === 'mobile') mobileService().authorize(connection, client.deviceId)

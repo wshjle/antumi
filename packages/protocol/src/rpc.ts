@@ -16,7 +16,7 @@ import { AgentKind, MAX_DETAILS_LENGTH, MAX_TASK_REPOS, RepoStartOptions, Task, 
 import { ATTACHMENT_CHUNK_BYTES, AttachmentId, AttachmentInfo, Base64Chunk, ImageRef, MAX_ATTACHMENT_BYTES, MAX_CHAT_IMAGES, MAX_TASK_IMAGES } from './attachments'
 import { LoginNotice, LoginPrompt, SourceDescriptor, SourceId, SourceInbox, SourceIssuePreview, SourceProblem } from './source'
 import { PluginId, PluginInfo, PluginInstallSource, PluginPageFiles, PluginPageId, PluginPageMethod, PluginVersion, RecommendedPlugin } from './plugin'
-import { PetId, PetLibraryState, PetLoopData, PetLoopPose, PetResourceData, PetVersion } from './pet'
+import { PetId, PetLibraryState, PetLoopData, PetLoopPose, PetPerformanceData, PetResourceData, PetVersion } from './pet'
 import { AgentUsage, ResetCreditOutcome } from './usage'
 import { UsageFilter, UsageHistory, UsageScanStatus, UsageForecast, UsageAutomationPolicy, UsageAutomationState } from './usage-analytics'
 import { AgentStats, ConversationStats } from './agent-stats'
@@ -265,6 +265,7 @@ export const rpcMethods = {
   'pets.remove': { params: z.object({ id: PetId }), result: PetLibraryState },
   'pets.read': { params: z.object({ id: PetId }), result: PetResourceData },
   'pets.readLoop': { params: z.object({ id: PetId, version: PetVersion, pose: PetLoopPose }), result: PetLoopData },
+  'pets.readPerformances': { params: z.object({ id: PetId, version: PetVersion, pose: PetLoopPose }), result: PetPerformanceData },
   'plugins.recommended': { params: z.object({}), result: z.array(RecommendedPlugin) },
   'plugins.installRecommended': { params: z.object({ id: PluginId }), result: PluginInfo },
   'plugins.list': { params: z.object({}), result: z.array(PluginInfo) },

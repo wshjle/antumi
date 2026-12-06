@@ -17,6 +17,9 @@ it('bounds pose grids, their cropped cells and optional eye registration', () =>
   for (const change of [{ columns: 1 }, { frameMs: 0 }, { crop: { ...loop.crop, x: 100 } }, { eyeOffsets: [null] }]) {
     expect(PetPoseLoop.safeParse({ ...loop, ...change }).success).toBe(false)
   }
+  const performances = { ...manifest.assets['walk.webp'], columns: 2, rows: 2, crop: loop.crop, clips: [{ start: 2, frames: 2, frameMs: 80 }] }
+  expect(PetPoseLoop.safeParse({ ...loop, performances }).success).toBe(true)
+  expect(PetPoseLoop.safeParse({ ...loop, performances: { ...performances, rows: 1 } }).success).toBe(false)
   expect(PetManifest.safeParse({ ...manifest, poseLoops: { '../other': loop } }).success).toBe(false)
 })
 

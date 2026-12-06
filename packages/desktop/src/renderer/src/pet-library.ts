@@ -62,11 +62,15 @@ function resources(rpc: RpcConnection): PetResourceCache {
       const { manifest, assets } = await rpc.call('pets.read', { id })
       const url = (base64: string) => URL.createObjectURL(new Blob([base64ToBytes(base64)], { type: 'image/webp' }))
       const loops = manifest.poseLoops && new PetLoopImages(async (pose) => url(await rpc.call('pets.readLoop', { id, version: manifest.version, pose })))
+      const performances = Object.values(manifest.poseLoops ?? {}).some((loop) => loop?.performances)
+        ? new PetLoopImages(async (pose) => url(await rpc.call('pets.readPerformances', { id, version: manifest.version, pose })))
+        : undefined
       return { manifest, atlas: url(assets['poses.webp']), walk: url(assets['walk.webp']), texture: url(assets['face.webp']),
-        rest: assets['rest.webp'] ? url(assets['rest.webp']) : undefined, loops,
+        rest: assets['rest.webp'] ? url(assets['rest.webp']) : undefined, loops, performances,
         ...(manifest.rig.typing && assets['typing.webp'] && assets['typing-base.webp'] ? { typing: { image: url(assets['typing.webp']), base: url(assets['typing-base.webp']) } } : {}) }
     }, (resource) => {
       resource.loops?.dispose()
+      resource.performances?.dispose()
       for (const url of [resource.atlas, resource.walk, resource.texture, resource.rest, resource.typing?.image, resource.typing?.base]) if (url) URL.revokeObjectURL(url)
     })
     caches.set(rpc, cache)

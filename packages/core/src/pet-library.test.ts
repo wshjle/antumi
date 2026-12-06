@@ -81,6 +81,12 @@ describe('downloadable pet packages', () => {
       expect(petDigest(bytes)).toBe(loop?.sha256)
       expect(resource.assets).not.toHaveProperty(petLoopFile(pose))
     }
+    const performances = resource.manifest.poseLoops?.running?.performances
+    expect(performances?.clips).toEqual([{ start: 0, frames: 40, frameMs: 80 }, { start: 40, frames: 52, frameMs: 80 }])
+    const workShows = Buffer.from(await local.readLoop('sumi', version, 'running', true), 'base64')
+    expect(webpSize(workShows)).toEqual({ width: 2464, height: 5928 })
+    expect(petDigest(workShows)).toBe(performances?.sha256)
+    await expect(local.readLoop('sumi', version, 'waiting', true)).rejects.toThrow()
     await expect(local.readLoop('sumi', '1.5.0', 'waiting')).rejects.toThrow()
     await writeFile(path.join(root, 'sumi', version, petLoopFile('hang')), Buffer.alloc(20))
     await expect(local.readLoop('sumi', version, 'hang')).rejects.toThrow()
@@ -96,7 +102,7 @@ describe('downloadable pet packages', () => {
       const { catalog, bundled: included } = await bundled.list(true)
       expect(included).toEqual(['sumi'])
       const sumi = catalog.find((pet) => pet.id === 'sumi')
-      expect(sumi?.version).toBe('1.7.2')
+      expect(sumi?.version).toBe('1.8.0')
       expect(catalog.map((pet) => pet.id)).toContain('moss')
       fetch.mockResolvedValueOnce(new Response(JSON.stringify({ format: 1, pets: [entry, { ...sumi, version: '9.0.0' }] })))
       expect((await bundled.list(true)).catalog).toEqual([sumi, ...PetCatalog.parse({ format: 1, pets: [entry] }).pets])

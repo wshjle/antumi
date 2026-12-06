@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { playPetFrames, type StandingClock } from './pet-rest-playback'
+import { playPetFrames, type PerformanceClock } from './pet-rest-playback'
 
 const clip = (start: number, frames = 40) => ({ start, frames, frameMs: 80 })
 const rig = { columns: 12, rows: 16, idle: clip(0), sit: clip(40), performances: [clip(80, 80), clip(160, 16)] }
@@ -27,7 +27,7 @@ describe('standing idle performances', () => {
 
   it('counts only standing time across rests and cancels an interrupted show', () => {
     vi.spyOn(Math, 'random').mockReturnValue(.99999)
-    const clock: StandingClock = {}, draw = vi.fn()
+    const clock: PerformanceClock = {}, draw = vi.fn()
     const stand = playPetFrames(rig.idle, draw, rig.performances, clock)
     vi.advanceTimersByTime(47_000); stand()
     const sit = playPetFrames(rig.sit, draw)

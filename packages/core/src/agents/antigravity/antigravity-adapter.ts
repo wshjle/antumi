@@ -71,6 +71,15 @@ export const antigravity: AgentAdapter = {
   chooseBackend: (choice) => setAntigravityRuntimeMode(AntigravityRuntimeMode.catch('auto').parse(choice)),
   // The folders its docs name (antigravity.google/docs/skills); a plugin's skills are not read here.
   globalSkillDirs: () => [path.join('.gemini', 'config', 'skills'), path.join('.gemini', 'antigravity-cli', 'skills'), path.join('.gemini', 'skills')].map((dir) => path.join(os.homedir(), dir)),
+  stagePreviewRoots: ({ providerSessionId, backend, home }) => {
+    if (!providerSessionId || !/^[\w-]+$/.test(providerSessionId)) return []
+    const backends: readonly AntigravityBackend[] = backend === 'agy-cli'
+      ? ['agy-cli']
+      : backend === 'managed-acp'
+        ? ['managed-acp']
+        : ['managed-acp', 'agy-cli']
+    return backends.map((mode) => ({ path: path.join(backendDataDir(mode, home), 'brain', providerSessionId) }))
+  },
   transcripts: antigravityTranscripts(),
   createDriver: (stageId, options) => new AcpDriver(dialectForBackend(options.backend), stageId, options),
   // Antumi's MCP servers and the user's go in session/new; extra projects ride in the first

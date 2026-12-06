@@ -5,7 +5,7 @@ import { isCompaction } from './chat-notices'
 import { diffCounts, isSubagent } from './chat-tools'
 import { isBackgroundCommand, keepsInView } from './background-work'
 import { browserOperation } from './browser-activity'
-import { agentDescriptor, appendChatText, chatItemKey, mergeChatItems, prependChatItems, replaceChatStage, parseHandoffMessage, withoutBranchSwitchNote, withoutDelegationWritingNote, type AgentCall, type SquadCall, type AgentKind, type ChatDiff, type ChatItem, type ChatQuestion, type ChatTodo, type ConversationStage, browserToolKind, isPlanApproval, isPreviewTool, previewRequest, toolImagePath, CODEX_IMAGE_GENERATION, terminalToolKind, todoToolKind } from '@antumi/protocol'
+import { agentDescriptor, appendChatText, artifactDocumentRequest, artifactUrlRequest, chatItemKey, mergeChatItems, prependChatItems, replaceChatStage, parseHandoffMessage, withoutBranchSwitchNote, withoutDelegationWritingNote, type AgentCall, type SquadCall, type AgentKind, type ChatDiff, type ChatItem, type ChatQuestion, type ChatTodo, type ConversationStage, browserToolKind, isArtifactTool, isArtifactUrlTool, isPlanApproval, isPreviewTool, previewRequest, toolImagePath, CODEX_IMAGE_GENERATION, terminalToolKind, todoToolKind } from '@antumi/protocol'
 import { isMemoryTool } from './memory-tool-presentation'
 
 // A conversation's chat items as this window holds them, in the order core first saw them;
@@ -263,7 +263,7 @@ export type ChatBlock =
 // A preview the agent asked for is its own card, never one of a run; so is a call that brought
 // back a picture (a screenshot), looked at one on disk or is drawing one, which wants room to be seen.
 function runTool(entry: TimelineEntry): ToolItem | null {
-  return entry.kind === 'item' && entry.item.kind === 'tool' && entry.item.diffs.length === 0 && !isSubagent(entry.item.name) && !isPreviewTool(entry.item.name) && !entry.item.images?.length && !toolImagePath(entry.item) && entry.item.name !== CODEX_IMAGE_GENERATION && browserToolKind(entry.item.name) !== 'navigate' && terminalToolKind(entry.item.name) !== 'run'
+  return entry.kind === 'item' && entry.item.kind === 'tool' && entry.item.diffs.length === 0 && !isSubagent(entry.item.name) && !isPreviewTool(entry.item.name) && !isArtifactTool(entry.item.name) && !entry.item.images?.length && !toolImagePath(entry.item) && entry.item.name !== CODEX_IMAGE_GENERATION && browserToolKind(entry.item.name) !== 'navigate' && terminalToolKind(entry.item.name) !== 'run'
     ? entry.item
     : null
 }
@@ -279,6 +279,7 @@ function subagentTool(entry: TimelineEntry): ToolItem | null {
 
 // The one file a call edited, if it edited just one.
 function editedFile(tool: ToolItem): string | null {
+  if (isArtifactTool(tool.name)) return null
   const [only, ...rest] = tool.diffs
   return only && rest.length === 0 ? only.path : null
 }
@@ -305,6 +306,7 @@ function startOf(block: ChatBlock): number | null {
 function turnFiles(blocks: readonly ChatBlock[]): TurnFile[] {
   const files = new Map<string, TurnFile>()
   for (const tool of blocks.flatMap(toolsOf)) {
+    if (isArtifactTool(tool.name)) continue
     for (const diff of tool.diffs) {
       const { added, removed } = diffCounts([diff])
       const known = files.get(diff.path)
@@ -327,7 +329,7 @@ function deliverable(block: ChatBlock): boolean {
   if (block.kind === 'browser' || block.kind === 'delegation' || block.kind === 'teamDelegation' || block.kind === 'previews') return true
   const item = itemOf(block)
   if (item?.kind !== 'tool') return false
-  return isPreviewTool(item.name) || (item.name === CODEX_IMAGE_GENERATION && item.status === 'done' && toolImagePath(item) !== null)
+  return isPreviewTool(item.name) || isArtifactTool(item.name) || (item.name === CODEX_IMAGE_GENERATION && item.status === 'done' && toolImagePath(item) !== null)
 }
 
 // What a finished turn tucks away: the work on the way to its answer. What it made for the user,
@@ -417,17 +419,40 @@ function memoryRow(block: ChatBlock): block is Extract<ChatBlock, { kind: 'tools
   return block.kind === 'tools' && block.tools.length > 0 && block.tools.every((tool) => isMemoryTool(tool.name))
 }
 
+function artifactBlockPath(block: ChatBlock): string | null {
+  const item = itemOf(block)
+  if (item?.kind !== 'tool' || !isArtifactTool(item.name)) return null
+  return isArtifactUrlTool(item.name)
+    ? artifactUrlRequest(item.input, item.title).path
+    : artifactDocumentRequest(item.input, item.title).path
+}
+
+// Editing the same deliverable artifact several times in one turn shows only its latest card.
+function dedupeArtifacts(body: ChatBlock[]): ChatBlock[] {
+  const latest = new Map<string, ChatBlock>()
+  for (const block of body) {
+    const path = artifactBlockPath(block)
+    if (path) latest.set(path, block)
+  }
+  if (latest.size === 0) return body
+  return body.filter((block) => {
+    const path = artifactBlockPath(block)
+    return !path || latest.get(path) === block
+  })
+}
+
 // A turn's memory calls are each a row of their own while they are few, as their words are the
 // news. An agent that saves a dozen entries, or tries again what core refused, would bury its
 // answer under them: past a few they are one run, where the last of them was, saying how many
 // were kept and how many wait for the user, and opening onto each.
 function gatherMemory(body: ChatBlock[]): ChatBlock[] {
-  const rows = body.filter(memoryRow)
+  const deduped = dedupeArtifacts(body)
+  const rows = deduped.filter(memoryRow)
   const first = rows[0]
   const last = rows.at(-1)
-  if (!first || !last || rows.length <= MEMORY_ROWS_SHOWN) return body
+  if (!first || !last || rows.length <= MEMORY_ROWS_SHOWN) return deduped
   const run: ChatBlock = { kind: 'tools', key: first.key, tools: rows.flatMap((row) => row.tools) }
-  return body.flatMap<ChatBlock>((block) => (block === last ? [run] : memoryRow(block) ? [] : [block]))
+  return deduped.flatMap<ChatBlock>((block) => (block === last ? [run] : memoryRow(block) ? [] : [block]))
 }
 
 // A turn left open still ends with the files it changed, then how it ended.

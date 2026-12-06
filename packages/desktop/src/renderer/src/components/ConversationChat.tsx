@@ -5,7 +5,8 @@ import { HelperTurnCost } from './HelperTurnCost'
 import { addQuote } from '../chat-quotes'
 import { focusChatInput } from '../helper-conversations'
 import { Fragment, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { agentDescriptor, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isPlanApproval, isPreviewTool, chatReferencesIn, parseHandoffMessage, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@antumi/protocol'
+import { agentDescriptor, CODEX_IMAGE_GENERATION, cursorProviderError, isArtifactTool, isBrowserTool, isPlanApproval, isPreviewTool, chatReferencesIn, parseHandoffMessage, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@antumi/protocol'
+import { ChatArtifactCard } from './ChatArtifactCard'
 import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTabs } from '../browser-state'
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
 import { chatBlocks, finalReplies, foldsOfTools, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
@@ -517,6 +518,7 @@ function Item({ conversationId, item, completedAt, blockKey }: { conversationId:
       return <Reasoning item={item} />
     case 'tool':
       if (isPreviewTool(item.name)) return <ChatPreviewCard conversationId={conversationId} item={item} />
+      if (isArtifactTool(item.name)) return <ChatArtifactCard conversationId={conversationId} item={item} />
       if (isBrowserTool(item.name)) return <ChatBrowserCard item={item} />
       return item.images?.length || toolImagePath(item) || item.name === CODEX_IMAGE_GENERATION ? <ChatShotCard item={item} /> : <ChatToolCard item={item} />
     case 'approval':

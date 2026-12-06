@@ -23,6 +23,7 @@ import type { BrowserService } from './browser-service'
 import type { SessionHost } from './daemon-client'
 import { findFiles, searchFiles } from './file-search'
 import { ConversationFiles, fileScope } from './conversation-files'
+import { adapterOf } from './agents'
 import { codexPreviewRoot, readCodexVisualization } from './agents/codex/codex-visualizations'
 import { ConversationPreviews } from './conversation-previews'
 import type { ProjectRegistry } from './project-registry'
@@ -265,8 +266,18 @@ export function createRpcHandlers(
   })
   const previews = new ConversationPreviews((id) => [
     ...previewProjects(id).map((path) => ({ path })), conversations.previewRoot(id),
-    ...conversations.stages(id).flatMap((stage) => agentDescriptor(stage.agent).inlineVisualizations === 'codex'
-      ? codexPreviewRoot(codexScope(stage, [])) : [])
+    ...conversations.stages(id).flatMap((stage) => {
+      const home = stage.account ? accounts?.home(stage.agent, stage.account) : undefined
+      return [
+        ...(agentDescriptor(stage.agent).inlineVisualizations === 'codex' ? codexPreviewRoot(codexScope(stage, [])) : []),
+        ...(adapterOf(stage.agent).stagePreviewRoots?.({
+          providerSessionId: stage.providerSessionId,
+          backend: stage.backend,
+          home,
+          startedAt: stage.startedAt
+        }) ?? [])
+      ]
+    })
   ])
   const quick = new QuickRequests({
     catalog: (agent) => conversations.chatCatalog(agent),

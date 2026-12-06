@@ -8,6 +8,7 @@ import { TranscriptBuilder } from '../../transcript-builder'
 import { json, object, string } from '../../transcript-values'
 import { openTranscriptDb, transcriptDbModifiedAt, transcriptTables } from '../../sqlite-transcripts'
 import { protoAllBytes, protoFields, protoBytes, protoNumber, protoPreview, protoText } from '../../transcript-protobuf'
+import { antigravityDialect } from './antigravity-dialect'
 
 export function antigravitySessionsRoot(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string {
   const configured = env.GEMINI_HOME || path.join(home, '.gemini')
@@ -86,7 +87,13 @@ function readSteps(file: string, modifiedAt: number, summaryOnly = false) {
       if (response) {
         builder.assistant(id, protoText(response, 1), at)
         builder.assistant(id, protoText(response, 3), at, true)
-        for (const call of protoAllBytes(response, 7)) builder.tool(protoText(call, 1), protoText(call, 2), json(protoText(call, 3)) ?? protoText(call, 3), null, at, 'pending')
+        for (const call of protoAllBytes(response, 7)) {
+          const rawName = protoText(call, 2)
+          const rawInput = json(protoText(call, 3)) ?? protoText(call, 3)
+          const resolved = antigravityDialect.toolName?.(rawInput, rawName, undefined, protoText(call, 1)) ?? rawName
+          const normalized = antigravityDialect.toolInput ? antigravityDialect.toolInput(rawInput, { name: rawName, resolvedName: resolved }) : rawInput
+          builder.tool(protoText(call, 1), resolved, normalized, null, at, 'pending')
+        }
       }
       const call = protoBytes(metadata, 4)
       for (const [fieldText, label] of Object.entries(TOOL_FIELDS)) {
@@ -94,8 +101,9 @@ function readSteps(file: string, modifiedAt: number, summaryOnly = false) {
         const payload = protoBytes(step, field)
         if (!payload) continue
         const callId = call ? protoText(call, 1) || id : id
-        const name = call ? protoText(call, 2) || label : label
+        const rawName = call ? protoText(call, 2) || label : label
         let input: unknown = call ? json(protoText(call, 3)) ?? protoText(call, 3) : protoPreview(payload)
+        let meta: unknown
         let output: unknown = protoPreview(payload)
         let failed = protoNumber(step, 4) === 7
         if (field === 28) {
@@ -106,7 +114,12 @@ function readSteps(file: string, modifiedAt: number, summaryOnly = false) {
         } else if (field === 14) { input = { path: protoText(payload, 1) }; output = protoText(payload, 4) }
         else if (field === 47) {
           const mcpCall = protoBytes(payload, 2)
-          if (mcpCall) input = json(protoText(mcpCall, 3)) ?? protoText(mcpCall, 3)
+          if (mcpCall) {
+            const server = protoText(mcpCall, 1)
+            const tool = protoText(mcpCall, 2)
+            if (server && tool) meta = { mcp: { server, tool }, is_mcp_tool_call: true }
+            input = json(protoText(mcpCall, 3)) ?? protoText(mcpCall, 3)
+          }
           output = protoText(payload, 3)
           failed ||= protoNumber(payload, 7) === 1
         } else if (field === 116) {
@@ -116,7 +129,9 @@ function readSteps(file: string, modifiedAt: number, summaryOnly = false) {
             return type === 'antigravity.localharness.ToolResponse' && body ? json(protoText(body, 2)) ?? protoText(body, 2) : protoPreview(any)
           })
         }
-        builder.tool(callId, name, input, output, at, failed ? 'failed' : 'completed')
+        const resolved = antigravityDialect.toolName?.(input, rawName, undefined, callId, meta) ?? rawName
+        const normalized = antigravityDialect.toolInput ? antigravityDialect.toolInput(input, { name: rawName, resolvedName: resolved, meta }) : input
+        builder.tool(callId, resolved, normalized, output, at, failed ? 'failed' : 'completed')
       }
     }
     return builder.build()

@@ -4,6 +4,7 @@ import type { ChatDriver, ChatPreferences, ChatStageOptions } from '../chat-driv
 import type { ResetCreditUse, UsageSource } from '../usage-source'
 import type { QuickAnswer } from '../model-metering'
 import type { ProviderLaunch } from '../provider-launch'
+import type { PreviewRoot } from '../preview-files'
 import type { TranscriptSource } from '../agent-transcripts'
 import type { Rejection } from '../rejection'
 
@@ -239,6 +240,9 @@ export interface AgentAdapter {
   // The folders of the user's own Agent Skills it loads by itself, wherever it runs: shown beside
   // Antumi's library, never changed.
   globalSkillDirs?(env: NodeJS.ProcessEnv): string[]
+  // Session-scoped artifact/preview roots the agent keeps outside the workspace (such as brain
+  // artifact directories), readable through ConversationPreviews for that stage.
+  stagePreviewRoots?(stage: { providerSessionId: string | null; backend?: string | null; home?: string; startedAt: number }): PreviewRoot[]
   // Spends one of the usage resets its reading reports, without the agent's own app.
   readonly useResetCredit?: ResetCreditUse
   // The command that installs its CLI, offered when its application is found without the CLI.

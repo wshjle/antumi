@@ -1,11 +1,12 @@
 import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { MAX_AGENT_PREVIEW_BYTES, PREVIEW_EXTENSIONS } from '@antumi/protocol'
+import { ARTIFACT_PREVIEW_EXTENSIONS, MAX_AGENT_PREVIEW_BYTES, PREVIEW_EXTENSIONS } from '@antumi/protocol'
 import { projectLocation } from './conversation-files'
 import { previewFile, type PreviewRoot } from './preview-files'
 import { Rejection } from './rejection'
 
-const RESOURCE_EXTENSIONS = new Set([...PREVIEW_EXTENSIONS, 'css', 'js', 'mjs', 'json', 'txt', 'ico', 'avif', 'bmp', 'woff', 'woff2', 'ttf', 'otf'])
+const ENTRY_EXTENSIONS = new Set([...PREVIEW_EXTENSIONS, ...ARTIFACT_PREVIEW_EXTENSIONS])
+const RESOURCE_EXTENSIONS = new Set([...ENTRY_EXTENSIONS, 'css', 'js', 'mjs', 'txt', 'ico', 'avif', 'bmp', 'woff', 'woff2', 'ttf', 'otf'])
 const extension = (file: string) => path.extname(file).slice(1).toLowerCase()
 
 // File paths in custom-scheme URLs use slashes even when core is on Windows.
@@ -27,7 +28,7 @@ export class ConversationPreviews {
 
   async grant(id: string, file: string): Promise<void> {
     file = previewPath(file)
-    if (!PREVIEW_EXTENSIONS.has(extension(file))) throw new Rejection('visualization-path-invalid')
+    if (!ENTRY_EXTENSIONS.has(extension(file))) throw new Rejection('visualization-path-invalid')
     this.roots(id)
     const real = await realpath(file).catch(() => null)
     if (!real) throw new Rejection('visualization-unreadable')
@@ -50,7 +51,7 @@ export class ConversationPreviews {
 
   private async file(id: string, entry: string, resource: string | undefined, read: boolean) {
     entry = previewPath(entry)
-    if (!PREVIEW_EXTENSIONS.has(extension(entry))) throw new Rejection('visualization-path-invalid')
+    if (!ENTRY_EXTENSIONS.has(extension(entry))) throw new Rejection('visualization-path-invalid')
     const roots = this.roots(id)
     const file = resource === undefined ? entry : previewPath(resource)
     if (!RESOURCE_EXTENSIONS.has(extension(file))) throw new Rejection('visualization-path-invalid')

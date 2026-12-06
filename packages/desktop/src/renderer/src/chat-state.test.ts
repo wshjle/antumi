@@ -431,6 +431,38 @@ describe('chatBlocks', () => {
     expect(shape(blocksOf([user('u'), thought('empty', ' '), tool('a'), question, tool('b'), reply('answer'), turn('end')])))
       .toEqual(['u', { fold: ['tools:a', 'tools:b'] }, 'q', 'answer', 'end'])
   })
+
+  it('keeps deliverable artifacts out of the fold, deduplicates updates to the same artifact path, and omits their diffs from turn file summaries', () => {
+    const docDraft: ChatItem = {
+      ...base,
+      id: 'doc-1',
+      kind: 'tool',
+      name: 'artifactDocument',
+      title: 'plan.md',
+      input: JSON.stringify({ path: '/brain/plan.md', content: '# Draft' }),
+      status: 'done',
+      output: null,
+      diffs: [{ path: '/brain/plan.md', change: 'add', patch: '+# Draft' }]
+    }
+    const docFinal: ChatItem = {
+      ...docDraft,
+      id: 'doc-2',
+      input: JSON.stringify({ path: '/brain/plan.md', content: '# Final' })
+    }
+    const urlCard: ChatItem = {
+      ...base,
+      id: 'url-1',
+      kind: 'tool',
+      name: 'artifactUrl',
+      title: 'Demo Preview',
+      input: JSON.stringify({ path: '/brain/demo.url.json', url: 'http://localhost:3000' }),
+      status: 'done',
+      output: null,
+      diffs: [{ path: '/brain/demo.url.json', change: 'add', patch: '+{}' }]
+    }
+    expect(shape(blocksOf([user('u'), tool('read-1'), docDraft, docFinal, urlCard, reply('answer'), turn('end')])))
+      .toEqual(['u', { fold: ['tools:read-1'] }, 'doc-2', 'url-1', 'answer', 'end'])
+  })
 })
 
 describe('finalReplies', () => {

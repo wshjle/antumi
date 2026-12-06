@@ -802,4 +802,157 @@ describe('Antigravity agy-cli takeover steering', () => {
     expect(items(driver, 'state').at(-1)?.steerable).toBe(false)
     expect(() => driver.steer('do not send')).toThrow(expect.objectContaining({ reason: 'chat-no-steer' }))
   })
+
+  it('normalizes Running show_preview, call_mcp_tool, Brain URL/Markdown artifacts, task.md todos, images, commands, and questions', () => {
+    const { driver, apply, receive } = start()
+    apply({ dir: 'out', at: 10, frame: driver.send('build preview').logged, ref: 'r1' })
+    const brainDir = `/Users/demo/.gemini/antigravity-acp/brain/${opened.sessionId}`
+
+    // Exact wire shape emitted by agy_acp_server 1.4.1 for Antumi MCP show_preview
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'preview-1',
+      title: 'Running show_preview',
+      kind: 'other',
+      rawInput: { files: [{ path: '/project/preview.html', title: 'Compare v7/v8' }] }
+    } } })
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'preview-1',
+      status: 'completed',
+      rawOutput: 'Displayed preview'
+    } } })
+
+    // Lazy call_mcp_tool wrapper
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'preview-2',
+      title: 'call_mcp_tool',
+      kind: 'other',
+      rawInput: { ServerName: 'antumi', ToolName: 'show_preview', Arguments: { files: [{ path: '/project/second.html' }] } }
+    } } })
+
+    // Brain URL artifact (.url.json without inline CodeContent, as agy_acp_server 1.4.1 sends edit_file)
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'url-1',
+      title: 'edit_file',
+      kind: 'edit',
+      locations: [{ path: `${brainDir}/Sprite Preview.url.json` }],
+      rawInput: { TargetFile: `${brainDir}/Sprite Preview.url.json` }
+    } } })
+
+    // Brain Markdown deliverable (.md) vs task.md checklist
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'doc-1',
+      title: 'write_to_file',
+      kind: 'edit',
+      rawInput: {
+        TargetFile: `${brainDir}/walkthrough.md`,
+        CodeContent: '# Walkthrough\n\nAll done.',
+        ArtifactMetadata: { Summary: 'Summary of changes', UserFacing: true, RequestFeedback: false }
+      }
+    } } })
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'todo-1',
+      title: 'write_to_file',
+      kind: 'edit',
+      rawInput: {
+        TargetFile: `${brainDir}/task.md`,
+        CodeContent: '- [x] Inspect wire frames\n- [/] Implement parity\n- [ ] Run tests'
+      }
+    } } })
+
+    // generate_image, invoke_subagent, and run_command
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'img-1',
+      title: 'generate_image',
+      kind: 'other',
+      rawInput: { Prompt: 'Sprite sheet', ImageName: 'sprite_sheet' }
+    } } })
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'img-1',
+      status: 'completed',
+      rawOutput: { imagePath: `${brainDir}/sprite_sheet.png` }
+    } } })
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'sub-1',
+      title: 'invoke_subagent',
+      kind: 'other',
+      rawInput: { Subagents: [{ TypeName: 'research', Role: 'Protocol Auditor', Prompt: 'Check frames' }] }
+    } } })
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'cmd-1',
+      title: 'run_command',
+      kind: 'execute',
+      rawInput: { CommandLine: 'pnpm test', Cwd: '/project' }
+    } } })
+    receive({ method: 'session/update', params: { sessionId: opened.sessionId, update: {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'cmd-1',
+      status: 'completed',
+      rawOutput: { stdout: 'all green', exitCode: 0 }
+    } } })
+
+    // ask_question permission request -> ChatQuestion
+    receive({ jsonrpc: '2.0', id: 77, method: 'session/request_permission', params: {
+      sessionId: opened.sessionId,
+      toolCall: {
+        toolCallId: 'ask-1',
+        title: 'ask_question',
+        rawInput: { questions: [{ question: 'Which template?', options: ['v7', 'v8'], is_multi_select: false }] }
+      },
+      options: [{ optionId: 'opt_0', name: 'v7', kind: 'allow_once' }, { optionId: 'opt_1', name: 'v8', kind: 'allow_once' }]
+    } })
+
+    const tools = items(driver, 'tool')
+    expect(tools.find((tool) => tool.id === 'tool:preview-1')).toMatchObject({
+      name: 'antumi.show_preview',
+      status: 'done'
+    })
+    expect(tools.find((tool) => tool.id === 'tool:preview-2')).toMatchObject({
+      name: 'antumi.show_preview',
+      input: JSON.stringify({ files: [{ path: '/project/second.html' }] })
+    })
+    expect(tools.find((tool) => tool.id === 'tool:url-1')).toMatchObject({
+      name: 'artifactUrl',
+      title: 'Sprite Preview'
+    })
+    expect(tools.find((tool) => tool.id === 'tool:doc-1')).toMatchObject({
+      name: 'artifactDocument',
+      title: 'walkthrough.md'
+    })
+    expect(tools.find((tool) => tool.id === 'tool:todo-1')).toBeUndefined()
+    expect(items(driver, 'todos').at(-1)?.todos).toEqual([
+      { content: 'Inspect wire frames', status: 'completed', activeForm: null },
+      { content: 'Implement parity', status: 'in_progress', activeForm: null },
+      { content: 'Run tests', status: 'pending', activeForm: null }
+    ])
+    expect(tools.find((tool) => tool.id === 'tool:img-1')).toMatchObject({
+      name: 'imageGeneration',
+      title: `${brainDir}/sprite_sheet.png`,
+      status: 'done'
+    })
+    expect(tools.find((tool) => tool.id === 'tool:sub-1')).toMatchObject({
+      name: 'Task',
+      title: 'Protocol Auditor'
+    })
+    expect(tools.find((tool) => tool.id === 'tool:cmd-1')).toMatchObject({
+      name: 'commandExecution',
+      title: 'pnpm test',
+      output: 'all green',
+      execution: { status: 'completed', exitCode: 0 }
+    })
+    expect(items(driver, 'question')[0]?.questions).toMatchObject([
+      { question: 'Which template?', multiSelect: false }
+    ])
+    expect(antigravity.stagePreviewRoots?.({ providerSessionId: opened.sessionId, backend: 'managed-acp', startedAt: 1 })[0]?.path)
+      .toContain(path.join('brain', opened.sessionId))
+  })
 })

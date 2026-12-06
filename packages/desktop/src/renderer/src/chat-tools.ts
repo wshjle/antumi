@@ -1,5 +1,5 @@
 import { localized, t } from './i18n'
-import { BROWSER_HOST_TOOL, browserToolKind, isBrowserBookmarksTool, CODEX_IMAGE_GENERATION, historyToolKind, isCommandTool, isPreviewTool, isTerminalRunTool, mcpToolParts, terminalToolKind, todoToolKind, type TodoToolKind, type BrowserToolKind, type ChatItem, type ChatToolStatus, type TerminalToolKind } from '@antumi/protocol'
+import { BROWSER_HOST_TOOL, browserToolKind, isArtifactDocumentTool, isArtifactUrlTool, isBrowserBookmarksTool, CODEX_IMAGE_GENERATION, historyToolKind, isCommandTool, isPreviewTool, isTerminalRunTool, mcpToolParts, terminalToolKind, todoToolKind, type TodoToolKind, type BrowserToolKind, type ChatItem, type ChatToolStatus, type TerminalToolKind } from '@antumi/protocol'
 import { browserOperation } from './browser-activity'
 import { antumiToolPresentation, antumiToolTitle } from './antumi-tool-presentation'
 import { isMemoryTool, memoryToolLabel, memoryToolTitle } from './memory-tool-presentation'
@@ -82,6 +82,8 @@ export function toolLabel(name: string, display?: ToolDisplay | null, status?: C
   const memory = memoryToolLabel(name, status)
   if (memory) return memory
   if (isPreviewTool(name)) return t('chatTools.preview')
+  if (isArtifactUrlTool(name)) return t('chatTools.artifactUrl')
+  if (isArtifactDocumentTool(name)) return t('chatTools.artifactDocument')
   if (isBrowserBookmarksTool(name)) return t('chatTools.findBookmarks')
   const todo = todoToolKind(name)
   if (todo) return TODO_LABEL[todo]
@@ -117,6 +119,8 @@ export function toolIconKind(name: string, display?: ToolDisplay | null): ToolIc
   if (antumi) return antumi.icon
   if (isTerminalRunTool(name) || terminalToolKind(name)) return 'terminal'
   if (browserToolKind(name) === 'screenshot' || isPreviewTool(name)) return 'image'
+  if (isArtifactUrlTool(name)) return 'browser'
+  if (isArtifactDocumentTool(name)) return 'read'
   if (browserOperation(name, display) !== null) return 'browser-control'
   const history = historyToolKind(name)
   if (history) return history === 'list' ? 'list' : 'read'

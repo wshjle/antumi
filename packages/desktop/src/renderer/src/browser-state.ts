@@ -140,9 +140,12 @@ export function fileUrl(path: string): string {
 // showing it is reloaded instead, so a page opened again is the file as it stands now. Core lets a
 // connection open tabs only while it watches them, which the panel does once it is up; asking here
 // as well spares waiting for it, and answers with the tabs there are.
-export async function openFileInBrowser(path: string, conversationId: string): Promise<void> {
+export async function openAddressInBrowser(url: string, conversationId: string): Promise<void> {
+  if (!useCore.getState().rpc?.features.includes('browser')) {
+    window.open(url, '_blank', 'noreferrer')
+    return
+  }
   showBrowserPanel(null)
-  const url = fileUrl(path)
   const tab = await perform(async (rpc) => {
     const open = (await rpc.call('browser.watchAll', {})).find((each) => each.conversationId === conversationId && each.url === url)
     return open
@@ -156,6 +159,10 @@ export async function openFileInBrowser(path: string, conversationId: string): P
   } else {
     focusBrowserTab(tab.id)
   }
+}
+
+export async function openFileInBrowser(path: string, conversationId: string): Promise<void> {
+  await openAddressInBrowser(fileUrl(path), conversationId)
 }
 
 // A web page the user asked for from outside the browser (a link in a plugin's page), in a tab of

@@ -1,9 +1,10 @@
 import { t, tr } from '../i18n'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import katex from 'katex'
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
-import { remarkPlugins } from '../markdown-syntax'
+import { protectMathInMarkdown, remarkPlugins, splitCarouselSlides } from '../markdown-syntax'
 import { remarkChatLinks } from '../markdown-links'
 import { perform, showError, useCore, useFindFileSupported } from '../core-store'
 import { canRevealFile, revealFile } from '../desktop-bridge'
@@ -15,7 +16,7 @@ import { blockCommand } from '../code-commands'
 import { FILE_MANAGER, showChatFile, useFilePreviewSupported } from '../file-actions'
 import { useChatFiles } from './ChatContextMenu'
 import { ImageViewer, type ViewerImage } from './ImageViewer'
-import { ExternalIcon } from './icons'
+import { ArrowLeftIcon, ArrowRightIcon, ExternalIcon } from './icons'
 import { codexVisualizations, conversationReferenceId } from '@antumi/protocol'
 import { ConversationReferenceLink } from './ConversationReferenceLink'
 import { usePreferences } from '../preferences'
@@ -212,6 +213,10 @@ const components: Components = {
   ),
   // Inline code is a string with no newline and no language; a block's always ends in one.
   code: ({ node: _node, className, children, ...props }) => {
+    if (className === 'language-math-inline' || className === 'language-math-display') {
+      const tex = typeof children === 'string' ? children : Array.isArray(children) ? children.map(String).join('') : ''
+      return <ChatMath tex={tex} display={className === 'language-math-display'} />
+    }
     const reference = !className && typeof children === 'string' && !children.includes('\n') ? fileReference(children) : null
     return reference ? <FileLink reference={reference}>{children}</FileLink> : <code className={className} {...props}>{children}</code>
   },
@@ -221,6 +226,8 @@ const components: Components = {
     const text = code ? textOf(code) : ''
     const command = blockCommand(language, text)
     if (language === 'mermaid') return <SettledDiagram source={text} code={<pre {...props} />} />
+    if (language === 'carousel') return <SettledCarousel source={text} code={<pre {...props} />} />
+    if (language === 'math' || language === 'latex') return <SettledMath source={text} language={language} code={<pre {...props} />} />
     return (
       <div className="chat-code">
         <div className="chat-code-header">
@@ -234,6 +241,76 @@ const components: Components = {
       </div>
     )
   }
+}
+
+function ChatMath({ tex, display }: { tex: string; display: boolean }) {
+  const html = useMemo(
+    () => katex.renderToString(tex.trim(), { displayMode: display, throwOnError: false, strict: 'ignore', output: 'htmlAndMathml' }),
+    [tex, display]
+  )
+  return <span className={display ? 'chat-math-display' : 'chat-math-inline'} dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+function SettledMath({ source, language, code }: { source: string; language: string; code: ReactNode }) {
+  return useContext(ChatSettled) ? <ChatMath tex={source} display /> : <div className="chat-code"><div className="chat-code-header"><span className="chat-code-language">{language}</span></div>{code}</div>
+}
+
+function ChatCarousel({ source }: { source: string }) {
+  const slides = useMemo(() => splitCarouselSlides(source), [source])
+  const [index, setIndex] = useState(0)
+  const windowsPaths = useCore((state) => state.rpc?.home?.windows) ?? (globalThis.window?.antumi?.platform === 'win32')
+  if (slides.length === 0) return null
+  const current = Math.min(index, slides.length - 1)
+  const slide = slides[current] ?? ''
+  return (
+    <div className="chat-carousel">
+      <div className="chat-carousel-body">
+        <Markdown remarkPlugins={chatRemarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={(url) => urlTransform(url, windowsPaths)}>
+          {protectMathInMarkdown(slide)}
+        </Markdown>
+      </div>
+      {slides.length > 1 && (
+        <div className="chat-carousel-controls">
+          <button
+            type="button"
+            className="tool-button"
+            aria-label={t('ChatCarousel.previous')}
+            disabled={current === 0}
+            onClick={() => setIndex((value) => Math.max(0, value - 1))}
+          >
+            <ArrowLeftIcon />
+          </button>
+          <span className="chat-carousel-dots" role="tablist">
+            {slides.map((_, slideIndex) => (
+              <button
+                key={slideIndex}
+                type="button"
+                role="tab"
+                aria-selected={slideIndex === current}
+                aria-label={t('ChatCarousel.slideOf', { current: slideIndex + 1, total: slides.length })}
+                className="chat-carousel-dot"
+                onClick={() => setIndex(slideIndex)}
+              />
+            ))}
+          </span>
+          <span className="chat-carousel-count">{t('ChatCarousel.slideOf', { current: current + 1, total: slides.length })}</span>
+          <button
+            type="button"
+            className="tool-button"
+            aria-label={t('ChatCarousel.next')}
+            disabled={current >= slides.length - 1}
+            onClick={() => setIndex((value) => Math.min(slides.length - 1, value + 1))}
+          >
+            <ArrowRightIcon />
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SettledCarousel({ source, code }: { source: string; code: ReactNode }) {
+  return useContext(ChatSettled) ? <ChatCarousel source={source} /> : <div className="chat-code"><div className="chat-code-header"><span className="chat-code-language">carousel</span></div>{code}</div>
 }
 
 function SettledDiagram({ source, code }: { source: string; code: ReactNode }) {
@@ -252,7 +329,7 @@ export function ChatMarkdown({ text, highlight = true, runnable = false, visuali
         <ChatSettled.Provider value={highlight}>
           {(visualization ? codexVisualizations(text, !highlight) : [{ kind: 'markdown' as const, text }]).map((part, index) => part.kind === 'visualization' && visualization
             ? <ChatVisualization key={`${index}:${part.reference.path}`} scope={visualization} reference={part.reference} />
-            : part.kind === 'markdown' ? <Markdown key={index} remarkPlugins={chatRemarkPlugins} rehypePlugins={highlight ? rehypePlugins : []} components={components} urlTransform={(url) => urlTransform(url, windowsPaths)}>{part.text}</Markdown> : null)}
+            : part.kind === 'markdown' ? <Markdown key={index} remarkPlugins={chatRemarkPlugins} rehypePlugins={highlight ? rehypePlugins : []} components={components} urlTransform={(url) => urlTransform(url, windowsPaths)}>{protectMathInMarkdown(part.text)}</Markdown> : null)}
         </ChatSettled.Provider>
       </ChatRunnable.Provider>
     </MarkdownSurface>

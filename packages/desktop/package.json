@@ -54,6 +54,7 @@
     "electron-builder": "26.0.12",
     "electron-vite": "5.0.0",
     "esbuild": "0.25.12",
+    "katex": "0.16.47",
     "lowlight": "3.3.0",
     "lucide": "1.17.0",
     "material-icon-theme": "5.39.0",

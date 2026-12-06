@@ -2,9 +2,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import Markdown from 'react-markdown'
 import { describe, expect, it } from 'vitest'
-import { remarkPlugins } from './markdown-syntax'
+import { protectMathInMarkdown, remarkPlugins, splitCarouselSlides } from './markdown-syntax'
 
-const render = (text: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins }, text))
+const render = (text: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins }, protectMathInMarkdown(text)))
 
 describe('reply markdown', () => {
   it('bolds a Chinese label that ends in punctuation and runs straight into the text', () => {
@@ -28,5 +28,29 @@ describe('reply markdown', () => {
   it('leaves a plain quote, or one with an unknown marker, a quote', () => {
     expect(render('> 普通引用')).toContain('<blockquote>')
     expect(render('> [!HINT] 不是 GitHub 的类型')).toContain('<blockquote>\n<p>[!HINT] 不是 GitHub 的类型</p>')
+  })
+  it('protects inline and display math (including underscores and GFM table pipes) without touching prices, shell variables, or code', () => {
+    const html = render('其中$a_1 + b_2$与 \\(x^2\\) 满足：\n$$E = mc^2$$\n| 指标 | 公式 |\n| --- | --- |\n| 范数 | $\\|x\\|_2 = |x|$ |')
+    expect(html).toContain('<code class="language-math-inline">a_1 + b_2</code>')
+    expect(html).toContain('<code class="language-math-inline">x^2</code>')
+    expect(html).toContain('<code class="language-math-display">E = mc^2</code>')
+    expect(html).toContain('<code class="language-math-inline">\\|x\\|_2 = |x|</code>')
+
+    const literal = render('Cost is $100 and $200, range $100-$200, escaped \\$5 to \\$10, env `$HOME` and $PATH:$HOME, [url](https://example.com/$a/$b).')
+    expect(literal).not.toContain('language-math-')
+    expect(literal).toContain('$100 and $200')
+    expect(literal).toContain('$5 to $10')
+  })
+  it('splits carousel slides on <!-- slide --> without splitting inside nested code fences', () => {
+    const slides = splitCarouselSlides([
+      'First slide',
+      '<!-- slide -->',
+      '```md',
+      '<!-- slide -->',
+      '```',
+      '<!-- slide -->',
+      'Third slide'
+    ].join('\n'))
+    expect(slides).toEqual(['First slide', '```md\n<!-- slide -->\n```', 'Third slide'])
   })
 })

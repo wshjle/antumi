@@ -14798,5 +14798,8 @@ export const MESSAGES = {
   "Danmaku.backlogFailed": {"zh": "{count} 个出错", "en": "{count} failed"},
   "Danmaku.backlogCompleted": {"zh": "{count} 个已完成", "en": "{count} finished"},
   "Danmaku.previewSampleTitle": {"zh": "登录重构", "en": "Auth refactor"},
-  "Danmaku.previewSampleDone": {"zh": "防撞轨道算法", "en": "lane allocator"}
+  "Danmaku.previewSampleDone": {"zh": "防撞轨道算法", "en": "lane allocator"},
+  "ChatCarousel.previous": {"zh": "上一张", "en": "Previous slide"},
+  "ChatCarousel.next": {"zh": "下一张", "en": "Next slide"},
+  "ChatCarousel.slideOf": {"zh": "{current} / {total}", "en": "{current} / {total}"}
 } as const

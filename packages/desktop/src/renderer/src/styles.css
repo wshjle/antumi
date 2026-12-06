@@ -9557,6 +9557,24 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-preview-grid .chat-preview-shot img { width: 100%; height: 100%; max-height: none; object-fit: cover; object-position: top; border-radius: 0; }
 .chat-preview-grid figure[data-more]::after { content: attr(data-more); position: absolute; top: 0; left: 0; right: 0; aspect-ratio: 3 / 4; display: grid; place-items: center; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--text) 55%, transparent); color: var(--palette-bg); font-size: var(--chat-font-size, 14px); font-weight: 500; pointer-events: none; }
 
+/* KaTeX inline and display math inside Markdown replies and documents. */
+.chat-math-inline .katex { font-size: 1.05em; }
+.chat-math-display { display: block; margin: 10px 0; padding: 4px 0; overflow-x: auto; overflow-y: hidden; text-align: center; }
+.chat-math-display .katex-display { margin: 0; }
+
+/* Sequential Markdown slides (````carousel ... <!-- slide --> ... ````). */
+.chat-carousel { display: flex; flex-direction: column; margin: 8px 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.chat-carousel-body { padding: 12px 16px; background: var(--bg); }
+.chat-carousel-body > :first-child { margin-top: 0; }
+.chat-carousel-body > :last-child { margin-bottom: 0; }
+.chat-carousel-controls { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border-top: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-size: var(--chat-font-small, 12px); }
+.chat-carousel-controls .tool-button { width: 24px; height: 24px; }
+.chat-carousel-controls .tool-button svg { width: 14px; height: 14px; }
+.chat-carousel-dots { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
+.chat-carousel-dot { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 999px; background: var(--border); cursor: pointer; transition: background-color 0.15s, transform 0.15s; }
+.chat-carousel-dot[aria-selected='true'] { background: var(--accent); transform: scale(1.2); }
+.chat-carousel-count { flex: none; font-family: var(--mono); }
+
 /* The plan waiting for an answer: read where it is decided, clipped to a screen's share until opened. */
 .chat-plan-preview { position: relative; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
 .chat-plan-preview .chat-markdown { font-size: var(--chat-font-small, 12px); line-height: 1.65; color: var(--text-muted); }

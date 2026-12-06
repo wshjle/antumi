@@ -382,6 +382,9 @@ importers:
       esbuild:
         specifier: 0.25.12
         version: 0.25.12
+      katex:
+        specifier: 0.16.47
+        version: 0.16.47
       lowlight:
         specifier: 3.3.0
         version: 3.3.0

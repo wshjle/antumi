@@ -44,7 +44,8 @@ const UNSUPPORTED_IMAGES = /(?:chat-images-unsupported|unsupported image input|i
 const PLAN_DENIAL = '这是只读讨论，不执行计划。请不要提交计划，直接把你的看法作为文字回答写出来。'
 
 const DISCUSSION_SELECT = `SELECT id, title, topic, format, requirements, project_paths AS projectPaths, chair_id AS chairId, max_rounds AS maxRounds,
-  anonymous, state, step, round, last_round AS lastRound, topic_start AS topicStart, pinned_at AS pinnedAt, archived_at AS archivedAt, created_at AS createdAt, updated_at AS updatedAt
+  anonymous, state, step, round, last_round AS lastRound, topic_start AS topicStart, pinned_at AS pinnedAt, archived_at AS archivedAt, created_at AS createdAt, updated_at AS updatedAt,
+  (SELECT MAX(updated_at) FROM discussion_posts WHERE discussion_id = discussions.id AND member_id IS NOT NULL AND state = 'done') AS workEndedAt
   FROM discussions`
 const MEMBER_SELECT = `SELECT id, discussion_id AS discussionId, conversation_id AS conversationId, agent, model_provider AS modelProvider, model, effort, name, role,
   position, removed_at AS removedAt FROM discussion_members`

@@ -47,6 +47,8 @@ export const Conversation = z.object({
   providerChangePending: z.boolean().optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
+  // Last turn or background work to end, independent of edits to the conversation.
+  workEndedAt: z.number().nullable().optional(),
   // The newest stage's last reported context, kept after its process exits. Older cores omit it.
   context: ChatContextUse.nullable().optional(),
   // How the agent last stopped: code is null when it was stopped rather than exiting on its own.
@@ -79,7 +81,8 @@ export const Conversation = z.object({
     interruptTurnKey: z.string().optional(),
     // Running only on what the agent left in the background, its turn over: the model and effort
     // change and a message starts a turn, as when idle. Older cores leave it out.
-    betweenTurns: z.boolean().optional()
+    betweenTurns: z.boolean().optional(),
+    subagentsRunning: z.boolean().optional()
   }).nullable().optional(),
   // What the next chat stage starts with, as chosen or as the last stage left it: the permission
   // mode, and the model and effort of the conversation's agent. Older cores leave it out.

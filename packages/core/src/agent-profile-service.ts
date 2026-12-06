@@ -520,7 +520,7 @@ export class AgentProfileService {
       }
       // Answered, it is back at work until its turn ends.
       if (call.state === 'awaiting') this.patch(call.id, { state: 'running' })
-      if (this.working(child)) continue
+      if (this.working(child) || child.chat?.subagentsRunning) continue
       // The user's message into its turn may yet run on as one more turn: that one's end is the call's.
       if (this.chats.steerUnsettled(child.id)) continue
       const items = this.chats.chatPage(child.id).items

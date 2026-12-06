@@ -40,7 +40,7 @@ export type ChatSink = {
   messages(stage: ChatStage, messages: StageMessage[]): void
   // The provider session (Claude session, Codex thread) the stage turned out to run.
   provider(stage: ChatStage, providerSessionId: string): void
-  activity(conversationId: string): void
+  activity(conversationId: string, workEndedAt?: number): void
   // How far the stage's output has been read, for picking up after a restart.
   offset(stageId: string, end: number): void
   // The agent's account limits, as it reported them while running.
@@ -77,6 +77,8 @@ type Live = ChatStage & {
   activity: ChatTurnActivity
   interruptTurnKey: string | null
   turnStartedAt: number | null
+  subagentsRunning: boolean
+  reportedWorkEnd: number | null
   lastTurn: NonNullable<Conversation['lastTurn']> | null
   settledTurns: Set<string>
   suggestion: string | null
@@ -205,6 +207,8 @@ export class ChatHost {
       interruptTurnKey: null,
       turnStartedAt: null,
       lastTurn: null,
+      subagentsRunning: driver.items.subagentsRunning,
+      reportedWorkEnd: driver.items.workEndedAt,
       settledTurns: new Set(driver.items.list().filter((item) => item.kind === 'turn').map((item) => item.id)),
       suggestion: driver.suggestion?.() ?? null,
       requests: '',
@@ -236,7 +240,7 @@ export class ChatHost {
     }
     // The chat appeared: a client that listed the conversation before now holds it without one,
     // and flush() tells only of a change from what the log replayed.
-    this.sink.activity(stage.conversationId)
+    this.sink.activity(stage.conversationId, driver.items.workEndedAt ?? undefined)
     if (started) await this.withinStartTimeout(started, adapterOf(stage.agent).startTimeoutMs ?? START_TIMEOUT_MS)
   }
 
@@ -306,6 +310,10 @@ export class ChatHost {
 
   supportsImageInput(conversationId: string): boolean {
     return this.liveOf(conversationId)?.driver.supportsImageInput?.() ?? true
+  }
+
+  subagentsRunning(conversationId: string): boolean {
+    return this.liveOf(conversationId)?.driver.items.subagentsRunning ?? false
   }
 
   lastTurn(conversationId: string): Conversation['lastTurn'] {
@@ -1014,14 +1022,18 @@ export class ChatHost {
     const doing = activity === 'running' ? JSON.stringify(doingOf(live.driver)) : ''
     const between = betweenTurns(live.driver)
     const steering = this.steerState(live)
-    if (activity !== live.activity || suggestion !== live.suggestion || requests !== live.requests || doing !== live.doing || between !== live.betweenTurns || steering !== live.steering || turnStartChanged || previousTurn !== live.lastTurn) {
+    const endedAt = live.driver.items.workEndedAt
+    const endChanged = endedAt !== live.reportedWorkEnd
+    if (endChanged || live.subagentsRunning !== live.driver.items.subagentsRunning || activity !== live.activity || suggestion !== live.suggestion || requests !== live.requests || doing !== live.doing || between !== live.betweenTurns || steering !== live.steering || turnStartChanged || previousTurn !== live.lastTurn) {
       live.steering = steering
       live.activity = activity
       live.suggestion = suggestion
       live.requests = requests
       live.doing = doing
       live.betweenTurns = between
-      this.sink.activity(live.conversationId)
+      live.subagentsRunning = live.driver.items.subagentsRunning
+      live.reportedWorkEnd = endedAt
+      this.sink.activity(live.conversationId, endChanged && endedAt !== null ? endedAt : undefined)
     }
     for (const turn of failedTurns) this.sink.turnFailed?.(live, turn)
     if (live.driver.ready()) {

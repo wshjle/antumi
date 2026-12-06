@@ -172,6 +172,7 @@ const Preferences = z.object({
   foldedConversationGroups: z.array(z.string()).catch([]),
   conversationSort: z.enum(CONVERSATION_SORTS).catch('recent'),
   // Compact, a conversation's row is its title alone; the rest is in the details its row shows on hover.
+  projectRowStyle: z.enum(['simple', 'icons']).catch('simple'),
   conversationDensity: z.enum(CONVERSATION_DENSITIES).catch('comfortable'),
   // Which the conversation list shows: conversations, group chats and started tasks, or one kind of them.
   conversationKinds: z.enum(CONVERSATION_KINDS).catch('all'),

@@ -735,8 +735,9 @@ export class CodexAppServer implements ChatDriver {
   // stopped as idle nor out of sight.
   activity(): ChatTurnActivity {
     if (this.antumi.pending > 0) return 'awaiting'
-    if (!this.turn) return [...this.pending.values()].some((pending) => pending.kind === 'plan') ? 'awaiting' : this.backgroundCommands() > 0 ? 'running' : 'idle'
-    return this.pending.size > 0 ? 'awaiting' : 'running'
+    if (this.turn) return this.pending.size > 0 ? 'awaiting' : 'running'
+    if ([...this.pending.values()].some((pending) => pending.kind === 'plan')) return 'awaiting'
+    return this.items.subagentsRunning || this.backgroundCommands() > 0 ? 'running' : 'idle'
   }
 
   betweenTurns(): boolean {
@@ -911,8 +912,10 @@ export class CodexAppServer implements ChatDriver {
     if (method === undefined) return this.loggedResponse(parsed.data)
     // Server requests are kept whole; of the notifications, only those that change what the chat shows.
     if (id !== undefined) return frame
-    // Of a subagent's thread, only how each turn ended and the files it may ask to change.
-    if (this.childThread(method, parsed.data.params)) {
+    // A child may start another turn after reporting. Its start needs only the thread id.
+    const child = this.childThread(method, parsed.data.params)
+    if (child) {
+      if (method === 'turn/started') return { method, params: { threadId: child } }
       return method === 'turn/completed' || (method === 'item/started' && ItemEvent.safeParse(parsed.data.params).data?.item.type === 'fileChange') ? frame : null
     }
     if (method === 'thread/settings/updated') {
@@ -1204,6 +1207,10 @@ export class CodexAppServer implements ChatDriver {
   }
 
   private childNotification(threadId: string, method: string, params: unknown, at: number): void {
+    if (method === 'turn/started') {
+      this.agentState(threadId, 'running', null, at)
+      return
+    }
     if (method === 'item/started') {
       const event = ItemEvent.safeParse(params)
       if (event.success && event.data.item.type === 'fileChange') {

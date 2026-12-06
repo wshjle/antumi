@@ -1,4 +1,4 @@
-import { validChatReferences, type ChatReference, type ChatItem } from '@antumi/protocol'
+import { isSubagent, validChatReferences, type ChatReference, type ChatItem } from '@antumi/protocol'
 
 // An item as a driver writes it; the book stamps the stage, revision and first-seen time.
 export type ChatItemBody = ChatItem extends infer Item
@@ -27,6 +27,9 @@ export class ChatItems {
   private readonly changed = new Set<string>()
   private deltas = new Map<string, string>()
   private notices = 0
+  private readonly activeSubagents = new Set<string>()
+  get subagentsRunning(): boolean { return this.activeSubagents.size > 0 }
+  workEndedAt: number | null = null
   private readonly references = new Map<string, ChatReference[]>()
   private readonly deliveries = new Map<string, 'submitted' | 'undelivered' | 'uncertain'>()
 
@@ -65,12 +68,26 @@ export class ChatItems {
     }
     const previous = this.items.get(body.id)
     const item: ChatItem = { ...body, stageId: this.stageId, revision: (previous?.revision ?? 0) + 1, at: previous?.at ?? at }
+    this.trackWork(item, previous, at)
     if (!previous) {
       this.order.push(body.id)
     }
     this.items.set(body.id, item)
     this.changed.add(body.id)
     return item
+  }
+
+  // Item.at stays at the start of a tool, even when it reports back much later.
+  private trackWork(item: ChatItem, previous: ChatItem | undefined, at: number): void {
+    if (item.kind === 'tool') {
+      const subagent = isSubagent(item.name)
+      if (subagent && item.status === 'running') this.activeSubagents.add(item.id)
+      else this.activeSubagents.delete(item.id)
+      const priorTool = previous?.kind === 'tool' ? previous : undefined
+      if (!subagent && !item.background && !priorTool?.background) return
+      if (item.status === 'running' || (priorTool && priorTool.status !== 'running')) return
+    } else if (item.kind !== 'turn' || previous) return
+    this.workEndedAt = Math.max(this.workEndedAt ?? at, at)
   }
 
   // An imported snapshot already owns its revision, including after an atomic rewrite.
@@ -81,6 +98,7 @@ export class ChatItems {
     const restored = item.kind === 'user' && item.references
       ? { ...item, stageId: this.stageId, references: validChatReferences(item.text, item.references) }
       : { ...item, stageId: this.stageId }
+    this.trackWork(restored, previous, restored.at)
     this.items.set(item.id, restored)
     this.changed.add(item.id)
   }

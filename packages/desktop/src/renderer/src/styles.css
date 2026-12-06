@@ -1245,6 +1245,36 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
 .conversation-list[data-density='compact'] .conversation-trailing { grid-row: 1; flex-direction: row-reverse; align-items: center; justify-content: flex-start; gap: 8px; }
 .conversation-list[data-density='compact'] .conversation-trailing .chat-context[data-level='normal'] { display: none; }
 
+/* Project rows share the folder's height. Their first element starts under its name. */
+.conversation-group[data-project-style] {
+  --project-row-height: 32px;
+  --project-mark-size: 16px;
+  --project-mark-gap: 10px;
+}
+.conversation-group[data-project-style] .conversation-group-fold,
+.conversation-group[data-project-style] .conversation-group-title { height: var(--project-row-height); }
+.conversation-group[data-project-style] > ul { padding-bottom: 0; }
+.conversation-group[data-project-style] .conversation-row {
+  height: var(--project-row-height);
+  align-items: center;
+  padding: 0 12px 0 calc(11px + var(--project-mark-size) + var(--project-mark-gap));
+  color: var(--text-muted);
+}
+.conversation-group[data-project-style] .conversation-row[aria-current='true'] { color: var(--text); }
+.conversation-group[data-project-style] .conversation-row[data-glyph='unseen'] .task-row-title { font-weight: 600; }
+.conversation-group[data-project-style] .conversation-row::before { content: none; }
+.conversation-group[data-project-style='simple'] .conversation-row { grid-template-columns: minmax(0, 1fr) auto; }
+.conversation-group[data-project-style] .project-row-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.conversation-group[data-project-style] .chat-spinner { justify-self: end; }
+.conversation-group[data-project-style] .conversation-row > :is(.agent-status-mark, .discussion-mark) { margin-top: 0; }
+.conversation-group[data-project-style] .agent-status-mark[data-glyph='running'] .agent-status-ring { display: none; }
+
 /* A conversation's details beside its row (ConversationPeek): read, never reached for. */
 .conversation-peek {
   position: fixed;

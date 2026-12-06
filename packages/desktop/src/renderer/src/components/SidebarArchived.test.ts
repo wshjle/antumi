@@ -35,7 +35,7 @@ beforeEach(() => {
     conversations: { [id(1)]: chat(1, '在用的会话', null), [id(2)]: chat(2, '归档的会话', 5) },
     discussions: { [id(3)]: discussion(3, '在用的群聊', null), [id(4)]: discussion(4, '归档的群聊', 5) }
   })
-  usePreferences.setState({ showArchivedConversations: false, conversationKinds: 'all', conversationGroup: 'project', foldedConversationGroups: [] })
+  usePreferences.setState({ projectRowStyle: 'simple', showArchivedConversations: false, conversationKinds: 'all', conversationGroup: 'project', foldedConversationGroups: [] })
 })
 
 describe('conversations and group chats in the sidebar', () => {
@@ -66,6 +66,23 @@ describe('conversations and group chats in the sidebar', () => {
     usePreferences.setState({ foldedConversationGroups: ['project:group:无项目'] })
     useCore.setState({ unseen: {} })
     expect(renderToStaticMarkup(createElement(ConversationList))).not.toContain('conversation-group-activity')
+  })
+
+  it('shows only the title and work status until the project icon style is selected', () => {
+    const first = { ...chat(1, '父会话', null), workEndedAt: 60_000, updatedAt: 120_000 }
+    const active = { ...first, delegation: { open: 1, awaiting: 0, writing: false } }
+    useCore.setState({ conversations: { [id(1)]: active }, discussions: {} })
+    const render = () => renderToStaticMarkup(createElement(ConversationList))
+    expect(render()).toContain('data-project-style="simple"')
+    expect(render()).toContain('class="chat-spinner"')
+    expect(render()).not.toContain('class="agent-status-mark"')
+    expect(render()).not.toContain('<time')
+    useCore.setState({ conversations: { [id(1)]: first } })
+    expect(render()).toContain(new Date(first.workEndedAt).toISOString())
+    expect(render()).not.toContain(new Date(first.updatedAt).toISOString())
+    usePreferences.setState({ projectRowStyle: 'icons' })
+    expect(render()).toContain('class="agent-status-mark"')
+    expect(render()).toContain(new Date(first.workEndedAt).toISOString())
   })
 
   it('lists both in one list, archived ones out of sight until asked for', () => {

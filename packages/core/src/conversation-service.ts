@@ -209,7 +209,11 @@ export class ConversationService {
     if (!this.delegationDelivery) throw new Rejection('delegation-delivery-unavailable')
     await this.delegationDelivery.resolve(id, batchId, action)
   }
-  refreshDelegation(id: string): void { const conversation = this.store.get(id); if (conversation) this.changed(conversation) }
+  refreshDelegation(id: string, endedAt?: number | null): void {
+    if (endedAt != null) this.store.recordWorkEnd(id, endedAt)
+    const conversation = this.store.get(id)
+    if (conversation) this.changed(conversation)
+  }
   private delegationAvailable: ((id: string) => boolean) | null = null
   private worktreeCallsAllowed: (conversation: Conversation) => boolean = () => true
   setDelegationAvailable(available: (id: string) => boolean, worktreeCallsAllowed: (conversation: Conversation) => boolean = () => true): void {
@@ -361,7 +365,8 @@ export class ConversationService {
         this.store.setProviderSession(stage.stageId, providerSessionId)
         this.agentMemory?.named(stage.conversationId, providerSessionId)
       },
-      activity: (conversationId) => {
+      activity: (conversationId, endedAt) => {
+        if (endedAt !== undefined) this.store.recordWorkEnd(conversationId, endedAt)
         const current = this.store.get(conversationId)
         if (current) this.changed(current)
       },
@@ -1675,6 +1680,8 @@ export class ConversationService {
       if (existingStageId) this.store.updateImportedMessage(stageId, `chat:${message.ref}:${message.role}`, message.text)
     }
     this.store.endStage(stageId, null)
+    const lastTurn = items.findLast((item) => item.kind === 'turn')
+    if (lastTurn) this.store.recordWorkEnd(id, lastTurn.at)
     if (title) this.store.update(id, { title: title.text, titleLocked: title.locked })
     else this.store.touch(id)
     if (items.length) this.emit({ type: 'importedItems', conversationId: id, items, ...(existingStageId ? { replaceStage: existingStageId } : {}) })
@@ -3637,7 +3644,7 @@ export class ConversationService {
       starting,
       lastTurn: this.chats.lastTurn(conversation.id),
       chat: turn ? {
-        turn, ...(interruptTurnKey ? { interruptTurnKey } : {}), ...(turn !== 'idle' ? { turnStartedAt: this.chats.turnStartedAt(conversation.id) } : {}),
+        turn, ...(this.chats.subagentsRunning(conversation.id) ? { subagentsRunning: true } : {}), ...(interruptTurnKey ? { interruptTurnKey } : {}), ...(turn !== 'idle' ? { turnStartedAt: this.chats.turnStartedAt(conversation.id) } : {}),
         ...(suggestion ? { suggestion } : {}),
         ...(request ? { request } : {}), ...(doing ? { doing } : {}), ...(betweenTurns ? { betweenTurns } : {})
       } : null,

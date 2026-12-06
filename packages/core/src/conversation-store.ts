@@ -14,7 +14,7 @@ export type WorkspacePreparation = z.infer<typeof WorkspacePreparation>
 const SELECT = `SELECT id, title, title_locked AS titleLocked, agent, workspace_path AS workspacePath,
   project_paths AS projectPaths, project_group_path AS projectGroupPath, reference_paths AS referencePaths,
   managed_workspace AS managedWorkspace, session_id AS sessionId, created_at AS createdAt,
-  updated_at AS updatedAt, ${lastEnded('exit_code')} AS lastExitCode, ${lastEnded('ended_at')} AS lastExitAt,
+  work_ended_at AS workEndedAt, updated_at AS updatedAt, ${lastEnded('exit_code')} AS lastExitCode, ${lastEnded('ended_at')} AS lastExitAt,
   (SELECT plan_only FROM conversation_stages WHERE conversation_id = conversations.id ORDER BY started_at DESC, rowid DESC LIMIT 1) AS planOnly,
   task_id AS taskId, pinned_at AS pinnedAt, archived_at AS archivedAt, routine_id AS routineId, forked_from_id AS forkedFromId,
   discussion_id AS discussionId, squad_run_id AS squadRunId, workspace_read_only AS workspaceReadOnly, read_only_by_instruction AS readOnlyByInstruction, helper_of AS helperOf, source,
@@ -316,6 +316,10 @@ export class ConversationStore {
 
   setChatOptions(id: string, patch: ChatOptions): void {
     this.db.prepare('UPDATE conversations SET chat_options = ? WHERE id = ?').run(JSON.stringify({ ...this.chatOptions(id), ...patch }), id)
+  }
+
+  recordWorkEnd(id: string, at: number): void {
+    this.db.prepare('UPDATE conversations SET work_ended_at = ? WHERE id = ? AND (work_ended_at IS NULL OR work_ended_at < ?)').run(at, id, at)
   }
 
   touch(id: string): Conversation {

@@ -208,6 +208,14 @@ export function AppearanceSettings() {
             control={(labelId) => <PalettePicker labelId={labelId} />}
           />
         </SettingsGroup>
+        <SettingsGroup title={t('SettingsPage.sidebar')} icon={<ChatIcon />}>
+          <SettingsRow label={t('SettingsPage.projectRowStyle')} control={(labelId) => (
+            <Segmented labelId={labelId} value={current.projectRowStyle} onChange={(value) => setPreference('projectRowStyle', value)} options={[
+              { value: 'simple', label: t('SettingsPage.projectRowSimple') },
+              { value: 'icons', label: t('SettingsPage.projectRowIcons') }
+            ]} />
+          )} />
+        </SettingsGroup>
         <SettingsGroup title={t('Backdrop.title')} icon={<ImageIcon />}>
           <SettingsRow label={t('Backdrop.mode')} description={t('Backdrop.modeDescription')} control={(labelId) => <Resettable label={t('Backdrop.mode')} changed={backdropMode !== DEFAULT_PREFERENCES.backdropMode} onReset={() => setPreference('backdropMode', DEFAULT_PREFERENCES.backdropMode)}>
             <Segmented labelId={labelId} value={backdropMode} onChange={(value) => setPreference('backdropMode', value)} options={[

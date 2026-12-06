@@ -721,7 +721,7 @@ const profiles = new AgentProfileService(new AgentProfileStore(paths.database), 
   avatar: (entry) => server?.broadcast('agentProfiles.avatarChanged', entry),
   call: (call) => {
     server?.broadcast('agentCalls.changed', { call })
-    conversations.refreshDelegation(call.parentId)
+    conversations.refreshDelegation(call.parentId, call.endedAt)
     delegationDelivery?.tick()
   }
 }, (id) => terminals.stopForConversation(id), (conversation) => !conversation.taskId || !service.get(conversation.taskId).squadId,
@@ -888,7 +888,7 @@ service.setWorktreeSetup(worktreeSetup)
 conversations.setWorktreeSetup(worktreeSetup)
 profiles.setWorkspaces({ root: worktreeRoots, setup: worktreeSetup, allowed: worktreeCallsAllowed })
 squadCalls = new SquadCallService(new SquadCallStore(paths.database), service, squads, conversations, profiles, {
-  changed: (call) => { server?.broadcast('squadCalls.changed', { call }); conversations.refreshDelegation(call.parentId); delegationDelivery?.tick() },
+  changed: (call, endedAt) => { server?.broadcast('squadCalls.changed', { call }); conversations.refreshDelegation(call.parentId, endedAt); delegationDelivery?.tick() },
   disabled: () => chatSettings.current().disabledAgents ?? [],
   quota: (member) => member.profile?.modelProvider ? { state: 'provider', window: null, stale: false } : quotaVerdict(standingUsage.list().find((usage) => usage.agent === member.agent), Date.now(), member.model),
   trust: (projects) => worktreeSetup.requireTrusted(projects)

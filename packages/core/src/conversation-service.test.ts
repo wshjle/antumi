@@ -2169,6 +2169,23 @@ describe('ConversationService', () => {
     expect(service.chatPage(created.id).items.map((item) => item.kind).filter((kind) => kind !== 'state')).toEqual(['user', 'assistant', 'turn'])
   })
 
+  it('keeps the end of the last worker across renames, idle exits and reopening the database', async () => {
+    const chat = await service.create('claude', [])
+    expect(chat.workEndedAt).toBeNull()
+    await service.send(chat.id, 'Finish this turn')
+    await settle()
+    const turn = service.chatPage(chat.id).items.find((item) => item.kind === 'turn')
+    expect(turn).toBeDefined()
+    expect(service.get(chat.id).workEndedAt).toBe(turn!.at)
+    const childEndedAt = turn!.at + 500
+    service.refreshDelegation(chat.id, childEndedAt)
+    service.refreshDelegation(chat.id, turn!.at)
+    service.rename(chat.id, 'New title')
+    await service.stop(chat.id)
+    const reopened = new ConversationStore(path.join(root, 'antumi.db'))
+    try { expect(reopened.get(chat.id)?.workEndedAt).toBe(childEndedAt) } finally { reopened.close() }
+  })
+
   it('names completed rounds only after their messages are saved, and preserves manual renaming', async () => {
     const prompts: string[] = []
     service.setTitleNaming('latest')

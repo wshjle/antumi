@@ -135,7 +135,8 @@ export const Discussion = z.object({
   // leave it out.
   archivedAt: z.number().nullable().default(null),
   createdAt: z.number(),
-  updatedAt: z.number()
+  updatedAt: z.number(),
+  workEndedAt: z.number().nullable().optional()
 })
 export type Discussion = z.infer<typeof Discussion>
 

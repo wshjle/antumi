@@ -13,7 +13,7 @@ import { gitTopLevel } from './workspace'
 
 type Member = Squad['members'][number]
 type Options = {
-  changed(call: SquadCall): void
+  changed(call: SquadCall, endedAt?: number): void
   quota(member: Member): DelegationQuota
   disabled(): readonly AgentKind[]
   trust(paths: string[]): Promise<unknown>
@@ -246,7 +246,9 @@ export class SquadCallService {
     void this.squads.setPermissionMode(run.id, mode, allowBypass).catch((error: unknown) => console.error('[antumi-core] following the calling conversation\'s mode failed', error))
   }
   private patch(id: string, fields: Partial<SquadCall>): SquadCall {
-    const call = this.store.patch(id, fields); this.options.changed(call); return call
+    const call = this.store.patch(id, fields)
+    this.options.changed(call, fields.state && !squadCallOpen(call) ? call.updatedAt : undefined)
+    return call
   }
   private serially<T>(action: () => Promise<T>): Promise<T> {
     const next = this.chain.catch(() => {}).then(action); this.chain = next; return next

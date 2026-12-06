@@ -2,10 +2,10 @@ import { SourceUpdatesPanel, SourceCommentBadge } from './SourceUpdatesPanel'
 import { PullRequestChip } from './PullRequestChip'
 import { livePullRequests, usePullRequests } from '../pull-requests'
 import { localized, t, tr } from '../i18n'
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { sourceLabel, type Conversation, type ConversationSearchHit, type Discussion, type Task } from '@antumi/protocol'
 import { openBeside, selectConversation, selectDiscussion, selectTask, useCore, useDiscussionsSupported, useSplitPanes, useTaskRowsSupported } from '../core-store'
-import { arrangeItems, conversationItem, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemMatches, itemShown, shownRows, sortItems, taskItem, type ItemGroup, type ListItem } from '../conversation-list-items'
+import { arrangeItems, conversationItem, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemMatches, itemShown, itemTitle, shownRows, sortItems, taskItem, type ItemGroup, type ListItem } from '../conversation-list-items'
 import { isListedConversation } from '../search-palette'
 import { requestChatFind } from '../chat-find-requests'
 import { attentionSummaryMode } from '../attention-summaries'
@@ -25,7 +25,8 @@ import { beginHandoff, ConversationContextMenu, newConversation, newConversation
 import { ConversationMark } from './ConversationStatus'
 import { ConversationGroupActivity } from './ConversationGroupActivity'
 import { ConversationPeek, DiscussionPeek, useConversationPeek } from './ConversationPeek'
-import { conversationActivity } from '../work-activity'
+import { Spinner } from './Spinner'
+import { conversationActivity, latestSquadRun } from '../work-activity'
 import { ContextMenu, MenuCheckboxItem, MenuItem, menuPoint, MenuRadioItem, MenuSubmenu, type MenuPoint } from './ContextMenu'
 import { AgentIcon, BoardIcon, ChatIcon, ChevronDownIcon, CloseIcon, FolderIcon, GroupChatIcon, PencilIcon, PinIcon, PlusIcon, SlidersIcon } from './icons'
 import { ProjectIcon } from './ProjectIcon'
@@ -174,6 +175,30 @@ function DiscussionMeta({ discussion, heading = 'none' }: { discussion: Discussi
       <span className="conversation-live">{discussionProgress(discussion)}</span>
     </>
   )
+}
+
+function ProjectRowStatus({ item, now }: { item: ListItem; now: number }) {
+  const run = useCore((s) => item.kind === 'task' && item.task.squadId ? latestSquadRun(item.task.id, s.squadRuns) : null)
+  const chat = itemConversation(item)
+  let endedAt = chat?.workEndedAt
+  let running = false
+  let label: string | null = null
+  if (item.kind === 'discussion') {
+    const { discussion } = item
+    running = discussion.state === 'running' || discussion.state === 'pausing' || discussion.members.some((m) => m.status === 'working')
+    if (discussion.members.some((m) => m.status === 'awaiting')) label = t('conversationState.awaitingApproval')
+    else if (!running && discussion.state === 'paused') label = t('SquadWorkPanel.paused')
+    endedAt = discussion.workEndedAt
+  } else if (chat) {
+    const state = conversationState(chat)
+    running = state.running || run?.state === 'running'
+    if (conversationGlyph(chat, false) === 'awaiting' || state.failed || (chat.chat?.turn === 'idle' && chat.chat.request?.async)) label = state.label
+    else if (run?.state === 'paused') label = t('SquadWorkPanel.paused')
+    else if (run?.state === 'review') endedAt = Math.max(run.updatedAt, endedAt ?? 0)
+  }
+  if (label) return <span className="project-row-status">{label}</span>
+  if (running) return <Spinner label={t('ConversationList.running')} />
+  return endedAt == null ? null : <time className="project-row-status" dateTime={new Date(endedAt).toISOString()}>{timeAgo(endedAt, now)}</time>
 }
 
 // The time, a minute at a time, for how long ago each row last changed.
@@ -367,129 +392,73 @@ export function ConversationList() {
     setMenu({ id, at: menuPoint(event) })
   }
 
-  // heading: what the group the row is listed under is named after (its primary project, its agent).
-  const conversationRow = (conversation: Conversation, heading: GroupBy) => {
-    const hit = searching ? hits?.get(conversation.id) : undefined
-    const snippet = hit?.snippet
-    return <li key={conversation.id}>
-      {renamingId === conversation.id
-        ? <div className="task-row conversation-row" data-renaming>
-          <ConversationMark conversation={conversation} />
-          <span className="conversation-row-title">
-            <ConversationIdentity profile={conversation.profile} />
-            <TitleEditor title={conversation.title} label={t('ConversationList.conversationTitle')} onSave={(title) => void renameConversation(conversation.id, title)} onDone={() => setRenamingId(null)} />
-          </span>
-          <span className="task-row-meta" data-source={Boolean(conversation.source) || undefined}><ConversationMeta conversation={conversation} heading={heading} /></span>
-        </div>
-        : <button
-          type="button"
-          className="task-row conversation-row"
-          data-conversation-id={conversation.id}
-          data-menu-open={menu?.id === conversation.id || undefined}
-          aria-current={section === 'conversations' && selected === conversation.id}
-          draggable={canSplit(conversation)}
-          {...rowProps(conversation.id)}
-          onDragStart={(event) => startConversationDrag(event.dataTransfer, conversation.id)}
-          onDragEnd={endConversationDrag}
-          // ⌘-click opens it beside the one in front, as a link opens in a new tab.
-          onClick={(event) => {
-            if (hit) requestChatFind(conversation.id, needle, hit.message)
-            if (hasPrimaryModifier(event) && splitWith(conversation)) openBeside(conversation.id)
-            else selectConversation(conversation.id)
-          }}
-          onContextMenu={openMenu(conversation.id)}
-        >
-          <ConversationMark conversation={conversation} />
-          <span className="conversation-row-title">
-            <ConversationIdentity profile={conversation.profile} />
-            <span className="task-row-title">{conversation.title}</span><SourceCommentBadge target={{ kind: 'conversation', id: conversation.id }} />
-          </span>
-          <span className="conversation-trailing">
-            {panes?.includes(conversation.id)
-              ? <span className="pane-chip" data-active={selected === conversation.id} aria-label={t('ConversationList.inPane', { value1: panes.indexOf(conversation.id) + 1 })}>{panes.indexOf(conversation.id) + 1}</span>
-              : <span className="conversation-age">{timeAgo(conversation.updatedAt, now)}</span>}
-            {conversation.context && <ContextUsage context={conversation.context} showTokens shape="meter" />}
-          </span>
-          <span className="task-row-meta" data-source={Boolean(conversation.source) || undefined}><ConversationMeta conversation={conversation} heading={heading} /></span>
-          {snippet && <span className="conversation-snippet"><Highlighted text={snippet} query={needle} /></span>}
-        </button>}
-    </li>
-  }
-
-  // A group chat opens its page: it is not dragged into a split, as its members' conversations are not.
-  const discussionRow = (discussion: Discussion, heading: GroupBy) => (
-    <li key={discussion.id}>
-      {renamingId === discussion.id
-        ? <div className="task-row conversation-row" data-renaming>
-          <DiscussionMark discussion={discussion} />
-          <TitleEditor title={discussion.title} label={t('DiscussionView.groupChatTitle')} onSave={(title) => void renameDiscussion(discussion.id, title)} onDone={() => setRenamingId(null)} />
-          <span className="task-row-meta"><DiscussionMeta discussion={discussion} heading={heading} /></span>
-        </div>
-        : <button
-          type="button"
-          className="task-row conversation-row"
-          data-discussion-id={discussion.id}
-          data-menu-open={menu?.id === discussion.id || undefined}
-          aria-current={section === 'discussions' && selectedDiscussion === discussion.id}
-          {...rowProps(discussion.id)}
-          onClick={() => selectDiscussion(discussion.id)}
-          onContextMenu={openMenu(discussion.id)}
-        >
-          <DiscussionMark discussion={discussion} />
-          <span className="task-row-title">{discussion.title}</span>
-          <span className="conversation-age">{timeAgo(discussion.updatedAt, now)}</span>
-          <span className="task-row-meta"><DiscussionMeta discussion={discussion} heading={heading} /></span>
-        </button>}
-    </li>
-  )
-
-  // A task's row opens the task on its chat, where the task's own header and toolbar are; it is not
-  // dragged into a split, as its chat cannot stand beside a conversation.
-  const taskRow = (task: Task, conversation: Conversation, heading: GroupBy) => {
-    const hit = searching ? hits?.get(conversation.id) : undefined
-    const snippet = hit?.snippet
-    return <li key={task.id}>
-      {renamingId === task.id
-        ? <div className="task-row conversation-row" data-renaming>
-          <TaskMark task={task} conversation={conversation} />
-          <span className="conversation-row-title">
-            <TitleEditor title={task.title} label={t('NewTaskDialog.taskTitle')} onSave={(title) => saveTaskText(task.id, 'title', title)} onDone={() => setRenamingId(null)} />
-          </span>
-          <span className="task-row-meta"><TaskMeta task={task} conversation={conversation} heading={heading} /></span>
-        </div>
-        : <button
-          type="button"
-          className="task-row conversation-row"
-          data-task-id={task.id}
-          data-menu-open={menu?.id === task.id || undefined}
-          aria-current={section === 'tasks' && selectedTask === task.id}
-          {...rowProps(task.id)}
-          onClick={() => {
-            if (hit) requestChatFind(conversation.id, needle, hit.message)
-            selectTask(task.id, 'chat')
-          }}
-          onContextMenu={openMenu(task.id)}
-        >
-          <TaskMark task={task} conversation={conversation} />
-          <span className="conversation-row-title">
-            <span className="task-row-title">{task.title}</span><SourceCommentBadge target={{ kind: 'task', id: task.id }} />
-          </span>
-          <span className="conversation-trailing">
-            <span className="conversation-age">{timeAgo(Math.max(task.updatedAt, conversation.updatedAt), now)}</span>
-            {conversation.context && <ContextUsage context={conversation.context} showTokens shape="meter" />}
-          </span>
-          <span className="task-row-meta"><TaskMeta task={task} conversation={conversation} heading={heading} /></span>
-          {snippet && <span className="conversation-snippet"><Highlighted text={snippet} query={needle} /></span>}
-        </button>}
-    </li>
-  }
-
+  const unseen = useCore((s) => s.unseen)
+  const projectStyle = usePreferences((p) => p.projectRowStyle)
   const row = (item: ListItem, heading: GroupBy = 'none') => {
-    switch (item.kind) {
-      case 'conversation': return conversationRow(item.conversation, heading)
-      case 'discussion': return discussionRow(item.discussion, heading)
-      case 'task': return taskRow(item.task, item.conversation, heading)
+    const { id } = item
+    const project = heading === 'project'
+    const simple = project && projectStyle === 'simple'
+    const chat = itemConversation(item)
+    const hit = searching && chat ? hits?.get(chat.id) : undefined
+    const title = itemTitle(item)
+    const editing = renamingId === id
+    const mark = simple ? null : item.kind === 'conversation' ? <ConversationMark conversation={item.conversation} />
+      : item.kind === 'task' ? <TaskMark task={item.task} conversation={item.conversation} /> : <DiscussionMark discussion={item.discussion} />
+    const meta = project ? null : <span className="task-row-meta" data-source={item.kind === 'conversation' && Boolean(item.conversation.source) || undefined}>
+      {item.kind === 'conversation' ? <ConversationMeta conversation={item.conversation} heading={heading} />
+        : item.kind === 'task' ? <TaskMeta task={item.task} conversation={item.conversation} heading={heading} />
+        : <DiscussionMeta discussion={item.discussion} heading={heading} />}
+    </span>
+    const rename = (value: string) => {
+      if (item.kind === 'conversation') void renameConversation(id, value)
+      else if (item.kind === 'discussion') void renameDiscussion(id, value)
+      else saveTaskText(id, 'title', value)
     }
+    const titleContent = <span className="conversation-row-title">
+      {!simple && item.kind === 'conversation' && <ConversationIdentity profile={item.conversation.profile} />}
+      {editing ? <TitleEditor title={title} label={t(item.kind === 'task' ? 'NewTaskDialog.taskTitle' : item.kind === 'discussion' ? 'DiscussionView.groupChatTitle' : 'ConversationList.conversationTitle')} onSave={rename} onDone={() => setRenamingId(null)} />
+        : <span className="task-row-title">{title}</span>}
+      {!editing && !simple && item.kind !== 'discussion' && <SourceCommentBadge target={{ kind: item.kind, id }} />}
+    </span>
+    if (editing) return <li key={id}><div className="task-row conversation-row" data-renaming>{mark}{titleContent}{meta}</div></li>
+    const select = (event: MouseEvent<HTMLElement>) => {
+      if (chat && hit) requestChatFind(chat.id, needle, hit.message)
+      if (item.kind === 'task') selectTask(id, 'chat')
+      else if (item.kind === 'discussion') selectDiscussion(id)
+      else if (hasPrimaryModifier(event) && splitWith(item.conversation)) openBeside(id)
+      else selectConversation(id)
+    }
+    return <li key={id}><button
+      type="button"
+      className="task-row conversation-row"
+      data-glyph={simple && chat ? conversationGlyph(chat, Boolean(unseen[chat.id])) : undefined}
+      data-conversation-id={item.kind === 'conversation' ? id : undefined}
+      data-discussion-id={item.kind === 'discussion' ? id : undefined}
+      data-task-id={item.kind === 'task' ? id : undefined}
+      data-menu-open={menu?.id === id || undefined}
+      aria-current={current === id}
+      title={project ? hit?.snippet ?? title : undefined}
+      {...rowProps(id)}
+      {...(item.kind === 'conversation' && {
+        draggable: canSplit(item.conversation),
+        onDragStart: (event: DragEvent) => startConversationDrag(event.dataTransfer, id),
+        onDragEnd: endConversationDrag
+      })}
+      onClick={select}
+      onContextMenu={openMenu(id)}
+    >
+      {mark}{titleContent}
+      {project ? <ProjectRowStatus item={item} now={now} /> : item.kind === 'discussion'
+        ? <span className="conversation-age">{timeAgo(item.discussion.updatedAt, now)}</span>
+        : <span className="conversation-trailing">
+          {item.kind === 'conversation' && panes?.includes(id)
+            ? <span className="pane-chip" data-active={selected === id} aria-label={t('ConversationList.inPane', { value1: panes.indexOf(id) + 1 })}>{panes.indexOf(id) + 1}</span>
+            : <span className="conversation-age">{timeAgo(item.kind === 'task' ? Math.max(item.task.updatedAt, item.conversation.updatedAt) : item.conversation.updatedAt, now)}</span>}
+          {item.conversation.context && <ContextUsage context={item.conversation.context} showTokens shape="meter" />}
+        </span>}
+      {meta}
+      {!project && hit?.snippet && <span className="conversation-snippet"><Highlighted text={hit.snippet} query={needle} /></span>}
+    </button></li>
   }
 
   return (
@@ -538,7 +507,7 @@ export function ConversationList() {
           if (group.label === null) return <ul key={group.key}>{group.items.map((item) => row(item))}</ul>
           const mark = groupMark(group, groupBy)
           const isFolded = !searching && wasFolded(group)
-          return <section key={group.key} className="conversation-group" data-tree={mark ? '' : undefined} aria-label={group.label}>
+          return <section key={group.key} className="conversation-group" data-project-style={groupBy === 'project' && group.key !== 'pinned' ? projectStyle : undefined} data-tree={mark ? '' : undefined} aria-label={group.label}>
             <h3 className="conversation-group-title">
               {group.project && renamingProject === group.project
                 ? <TitleEditor title={projectName(group.project)} label={t('ConversationList.projectName')} maxLength={MAX_PROJECT_NAME} onSave={(name) => group.project && renameProject(group.project, name)} onDone={() => setRenamingProject(null)} />

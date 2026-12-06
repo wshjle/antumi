@@ -15,7 +15,7 @@ export function delegationNeedsInput(conversation: Conversation): boolean {
 export function conversationGlyph(conversation: Conversation, unseen: boolean): ConversationGlyph {
   if (conversationWaiting(conversation) || delegationNeedsInput(conversation)) return 'awaiting'
   const state = conversationState(conversation)
-  if (state.running && (conversation.starting || conversation.chat?.turn !== 'idle' || conversation.delegation?.open)) return 'running'
+  if (state.running && (conversation.starting || conversation.chat?.turn !== 'idle' || conversation.chat.subagentsRunning || conversation.delegation?.open)) return 'running'
   if (state.failed) return 'failed'
   return unseen ? 'unseen' : 'idle'
 }
@@ -44,7 +44,7 @@ export function conversationState(conversation: Conversation): ConversationState
   if (conversationWaiting(conversation)) return { label: t('conversationState.awaitingApproval'), running: true, failed: false, detail: t('attention.agentNeedsYourApprovalOrAnswer') }
   if (delegationNeedsInput(conversation)) return { label: t('conversationState.delegationNeedsInput'), running: false, failed: false, detail: null }
   if (conversation.starting) return { label: t('conversationState.starting'), running: true, failed: false, detail: t('conversationState.preparingAgentYourMessageWillBeSentAfterward') }
-  if (sessionId && chat?.turn === 'running') return { label: t('ConversationList.running'), running: true, failed: false, detail: null }
+  if (sessionId && (chat?.turn === 'running' || chat?.subagentsRunning)) return { label: t('ConversationList.running'), running: true, failed: false, detail: null }
   if (conversation.delegation?.open) return { label: t('AgentProfiles.delegating'), running: true, failed: false, detail: t('AgentProfiles.calls') }
   // A question the agent asked in passing, still open after its turn.
   if (sessionId && chat?.turn === 'idle' && chat.request?.async) return { label: t('ChatWorking.waitingForYourAnswer'), running: false, failed: false, detail: t('conversationState.agentHasAQuestionForYouAnswerIn') }

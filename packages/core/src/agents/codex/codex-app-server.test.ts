@@ -936,11 +936,11 @@ describe('CodexAppServer subagents, as recorded', () => {
     expect(replay(records.slice(0, childDone + 1)).activity()).toBe('running')
   })
 
-  it('logs only how the subagent\'s turns ended, and rebuilds the same items from that', () => {
+  it('logs only the subagent\'s turn boundaries, and rebuilds the same items from that', () => {
     const kept = logs(records)
     const ofChild = (record: ChatRecord) => text(record).includes(`"threadId":"${child}"`)
     expect(records.filter(ofChild).length).toBeGreaterThan(10)
-    expect(kept.filter(ofChild).map((record) => /"method":"([^"]+)"/.exec(text(record))?.[1])).toEqual(['turn/completed'])
+    expect(kept.filter(ofChild).map((record) => /"method":"([^"]+)"/.exec(text(record))?.[1])).toEqual(['turn/started', 'turn/completed'])
     expect(shown(replay(kept).items.list())).toEqual(shown(replay(records).items.list()))
   })
 
@@ -976,6 +976,28 @@ describe('CodexAppServer subagents', () => {
     item(driver, 6, collab('wait-1', 'wait', 'completed', ['child-1'], { 'child-1': { status: 'errored', message: 'ran out of turns' } }))
     expect(agentOf(driver)).toMatchObject({ status: 'failed', output: 'ran out of turns' })
     expect(driver.items.get('t:wait-1')).toBeUndefined()
+  })
+
+  it('keeps a settled parent running until its last child reports and retains that time', () => {
+    const driver = opened()
+    const finish = (threadId: string, at: number) => driver.apply({ dir: 'in', at, frame: {
+      method: 'turn/completed', params: { threadId, turn: { id: 'turn-' + threadId, status: 'completed' } }
+    } })
+    for (const id of ['a', 'b']) item(driver, 4, collab('spawn-' + id, 'spawnAgent', 'completed', [id], { [id]: { status: 'running', message: null } }))
+    finish(thread, 5)
+    finish('a', 6)
+    expect(driver.activity()).toBe('running')
+    expect(driver.betweenTurns()).toBe(true)
+    finish('b', 7)
+    expect(driver.activity()).toBe('idle')
+    expect(driver.items.workEndedAt).toBe(7)
+    finish('b', 9)
+    expect(driver.items.workEndedAt).toBe(7)
+    driver.apply({ dir: 'in', at: 10, frame: { method: 'turn/started', params: { threadId: 'a' } } })
+    expect(driver.activity()).toBe('running')
+    finish('a', 11)
+    expect(driver.activity()).toBe('idle')
+    expect(driver.items.workEndedAt).toBe(11)
   })
 
   it('stays done when closed after finishing, and is interrupted when closed before', () => {

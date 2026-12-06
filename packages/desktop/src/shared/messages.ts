@@ -4613,6 +4613,10 @@ export const MESSAGES = {
     "zh": "运行中",
     "en": "Running"
   },
+  "SettingsPage.sidebar": {"zh": "侧边栏", "en": "Sidebar"},
+  "SettingsPage.projectRowStyle": {"zh": "项目下的会话样式", "en": "Conversations under projects"},
+  "SettingsPage.projectRowSimple": {"zh": "简略版", "en": "Simple"},
+  "SettingsPage.projectRowIcons": {"zh": "图标样式", "en": "Icons"},
   "ConversationList.groupAwaiting": {
     "zh": "{count} 个等你处理",
     "en": "{count} need your input"

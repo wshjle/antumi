@@ -1,15 +1,14 @@
-import type { PetRest } from '@antumi/protocol'
+import type { PetPoseLoop } from '@antumi/protocol'
 
-type Clip = PetRest['idle']
+export type PetFrameClip = Pick<PetPoseLoop, 'frames' | 'frameMs' | 'eyeOffsets'> & { start?: number }
 export type StandingClock = { remainingMs?: number }
 const nextInterval = () => 60_000 + Math.random() * 60_000
 
-// Keep the standing budget across short walks. A higher-priority pose cancels a show.
-export function playPetRest(rest: PetRest, pose: 'idle' | 'sit', clock: StandingClock, allowShow: boolean,
-  draw: (clip: Clip, index: number, performing: boolean) => void, onShowEnd?: () => void) {
-  const loop = rest[pose]
-  const eligible = pose === 'idle' && allowShow && rest.performances.length > 0
+// Only standing accrues a performance budget. Other authored poses just repeat their clip.
+export function playPetFrames(loop: PetFrameClip, draw: (clip: PetFrameClip, index: number, performing: boolean) => void,
+  shows?: readonly PetFrameClip[], clock?: StandingClock, onShowEnd?: () => void) {
   let clip = loop, start = performance.now()
+  const eligible = clock && shows?.length
   let due = eligible ? start + (clock.remainingMs ?? nextInterval()) : Infinity
   let timer: ReturnType<typeof setTimeout>
   function tick() {
@@ -17,8 +16,8 @@ export function playPetRest(rest: PetRest, pose: 'idle' | 'sit', clock: Standing
     if (clip !== loop && now >= start + clip.frames * clip.frameMs) {
       clip = loop; start = now; due = now + nextInterval()
       onShowEnd?.()
-    } else if (now >= due) {
-      clip = rest.performances[Math.floor(Math.random() * rest.performances.length)] ?? loop
+    } else if (shows && now >= due) {
+      clip = shows[Math.floor(Math.random() * shows.length)] ?? loop
       start = now; due = Infinity
     }
     const elapsedFrames = Math.floor((now - start) / clip.frameMs)

@@ -671,7 +671,7 @@ export function DesktopPetWindow() {
         }}
       >
         <div className="desktop-pet-sprite-wrap" style={spriteStyle}>
-          {grip ? grip.render() : skin.render({ pose, walking: false, lookX: look.x, lookY: look.y, reduced,
+          {grip ? grip.render(reduced) : skin.render({ pose, walking: false, lookX: look.x, lookY: look.y, reduced,
             allowIdleShow: !petDnd && !menuOpen && hudMode === 'closed' && !finishedIdleShow, onIdleShowEnd: finishIdleShow })}
         </div>
         <PetStatusBadge summary={summary} dnd={petDnd} reduced={reduced} />

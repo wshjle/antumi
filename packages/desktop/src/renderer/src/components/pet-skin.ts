@@ -34,7 +34,7 @@ export type PetSkin = {
   height: number
   sitOffsetRatio?: number
   hasIdleShows?: boolean
-  edgeGrip?: { x: number; render(): ReactNode }
+  edgeGrip?: { x: number; render(reduced?: boolean): ReactNode }
   head?: PetHead
   gazeOrigin?: Spot
   render(props: PetSkinProps): ReactNode

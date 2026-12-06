@@ -109,6 +109,8 @@ export type AgentDescriptor = {
   usageWhere: string
   // This subscription can coexist with another native provider, so its limits are for display.
   independentSubscription?: string
+  // The provider's subscription page when its CLI omits the monthly total.
+  monthlyQuotaPage?: { url: string; connect: 'usage.openKimiSubscription' }
   quotaAutomation?: { model: string; resetCredits: boolean }
   // Its product on limitreset.net, which gathers the resets its service announces for everyone.
   resetTracker?: string

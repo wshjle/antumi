@@ -185,6 +185,7 @@ export class UsageService {
             agent,
             account,
             status: 'ok',
+            ...(reading.subscriptionAccountMismatch ? { subscriptionAccountMismatch: true } : {}),
             windows: reading.windows,
             plan: reading.plan,
             error: null,

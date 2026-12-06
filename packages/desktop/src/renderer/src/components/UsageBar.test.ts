@@ -41,10 +41,12 @@ describe('status bar usage visibility', () => {
 
   it('displays Kimi Code subscription windows alongside other agents independently of the chat model', () => {
     useCore.setState({ usage: { kimi: { ...reading('kimi'), windows: [
-      { kind: 'session', usedPercent: 40, model: null, windowMinutes: 300, resetsAt: null }
+      { kind: 'session', usedPercent: 40, model: null, windowMinutes: 300, resetsAt: null },
+      { kind: 'monthly', usedPercent: 25, model: null, windowMinutes: 43_200, resetsAt: null }
     ] } } })
     expect(render()).toContain('aria-label="Kimi Code 订阅额度"')
     expect(render()).toContain('5h')
+    expect(render()).toContain('本月')
   })
 
   it('renders nothing when every reported Agent is hidden, without a sign-in warning', () => {

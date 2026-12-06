@@ -88,6 +88,7 @@ export class BrowserService {
   private readonly userBusy = new Set<string>()
   private sites: SiteAllowance | null = null
   private served: ((conversationId: string) => void) | null = null
+  private subscriptionReady?: (agent: 'kimi') => void
 
   constructor(
     private readonly paths: BrowserPaths,
@@ -116,6 +117,18 @@ export class BrowserService {
       if (error instanceof Rejection && error.reason === 'unknown-method') throw new Rejection('browser-app-outdated', '当前 Antumi 应用不支持插件登录，请升级应用')
       throw error
     }
+  }
+
+  async openKimiSubscription() {
+    return (await this.ensureLink()).request('kimiQuota.open', {})
+  }
+
+  onSubscriptionReady(listener: (agent: 'kimi') => void): void {
+    this.subscriptionReady = listener
+  }
+
+  async readMonthlyQuotaPage() {
+    return this.link ? withTimeout(this.link.request('kimiQuota.read', {}), 16_000, () => new Error('Quota page timed out')) : null
   }
 
   // ---- the app's host
@@ -191,6 +204,9 @@ export class BrowserService {
   private handleHostEvent(link: HostLink, event: BrowserHostEvent): void {
     if (this.link !== link) return
     switch (event.event) {
+      case 'subscriptionReady':
+        this.subscriptionReady?.(event.agent)
+        return
       case 'status':
         this.setStatus({ ...event.status, running: true })
         return

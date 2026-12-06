@@ -22,6 +22,12 @@ export function browserHostUrl(endpoint: Pick<BrowserHostEndpoint, 'port' | 'tok
 
 const TabRef = z.object({ tabId: BrowserTabId })
 const Ok = z.object({ ok: z.literal(true) })
+export const SubscriptionPageReading = z.object({
+  globalId: z.string().min(1).max(256),
+  usedPercent: z.number().min(0).max(100),
+  resetsAt: z.number().nullable()
+})
+export type SubscriptionPageReading = z.infer<typeof SubscriptionPageReading>
 // The host's own view of a tab: what the user does with it is core's to know.
 export const HostTab = BrowserTab.omit({ userDriving: true, agentActing: true })
 export type HostTab = z.infer<typeof HostTab>
@@ -31,6 +37,8 @@ const ActionResult = z.object({ tab: HostTab, snapshot: z.string() })
 const NavigationResult = z.object({ tab: HostTab, outcome: BrowserNavigationOutcome, snapshot: z.string().nullable() })
 
 export const browserHostMethods = {
+  'kimiQuota.open': { params: z.object({}), result: TabRef },
+  'kimiQuota.read': { params: z.object({}), result: SubscriptionPageReading.nullable() },
   'plugin.session': { params: z.object({ key: z.string().regex(/^[a-f0-9]{64}$/), site: PluginBrowserSite, request: PluginBrowserRequest }), result: PluginBrowserResult },
   status: { params: z.object({}), result: BrowserStatus },
   'tabs.list': { params: z.object({}), result: z.object({ tabs: z.array(HostTab) }) },
@@ -84,6 +92,7 @@ export function isBrowserHostMethod(name: string): name is BrowserHostMethod {
 export const BrowserHostRequest = z.object({ id: z.number(), method: z.string(), params: z.unknown() })
 
 export const BrowserHostEvent = z.discriminatedUnion('event', [
+  z.object({ event: z.literal('subscriptionReady'), agent: z.literal('kimi') }),
   z.object({ event: z.literal('downloads'), downloads: z.array(BrowserDownload) }),
   z.object({ event: z.literal('status'), status: BrowserStatus }),
   // Every tab the host has, after any change to one of them.

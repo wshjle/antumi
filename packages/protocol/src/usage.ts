@@ -16,6 +16,7 @@ export const UsageWindow = z.object({
   // Set when the cap applies to one model only, such as a model-specific weekly limit.
   model: z.string().nullable(),
   usedPercent: z.number().min(0).max(100),
+  source: z.literal('subscription-page').optional(),
   windowMinutes: z.number().int().positive(),
   resetsAt: z.number().nullable(),
   recentRate: z.object({ percentPerHour: z.number().nonnegative(), measuredAt: z.number() }).optional()
@@ -79,6 +80,7 @@ export type GlobalResets = z.infer<typeof GlobalResets>
 
 export const AgentUsage = z.object({
   agent: AgentKind,
+  subscriptionAccountMismatch: z.literal(true).optional(),
   // The account it is of (AgentAccount.id); older cores leave it out, for the default account.
   account: z.string().optional(),
   status: UsageStatus,

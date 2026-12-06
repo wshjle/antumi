@@ -23,6 +23,7 @@ import { workbuddy } from './workbuddy'
 export type { AgentDescriptor, AgentModeText } from './agent-descriptor'
 export { modelPrice } from './model-prices'
 export { CODEX_CHAT_COMMANDS } from './codex'
+export { KIMI_SUBSCRIPTION_URL } from './kimi'
 
 // One entry per agent kind: one left out fails to compile.
 export const AGENT_DESCRIPTORS = { claude, codex, cursor, opencode, pi, dsh, antigravity, zcode, kimi, gemini, codebuddy, codearts, trae, omp, hermes, workbuddy, mcode } satisfies Record<AgentKind, AgentDescriptor>

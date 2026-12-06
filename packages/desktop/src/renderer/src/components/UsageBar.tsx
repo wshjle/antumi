@@ -29,9 +29,10 @@ import { useInstalledAgents } from '../installed-agents'
 import { usageLabel, agentLabel } from '../labels'
 import { usePreferences, type Preferences } from '../preferences'
 import { adviceText, alternativeAgent, lighterWorkStep, paceText, spacedText } from '../quota-advice-text'
-import { clearsText, elapsedPercent, formatClock, formatDuration, globalResetText, percentText, resetText, shownPercent, SPEND_OUTCOME_TEXT, spendNote, useNow, windowLabel } from '../usage-format'
+import { clearsText, displayPercent, elapsedPercent, formatClock, formatDuration, globalResetText, percentText, resetText, shownPercent, SPEND_OUTCOME_TEXT, spendNote, useNow, windowLabel } from '../usage-format'
 import { AgentIcon, CheckIcon, InfoIcon, WarningIcon } from './icons'
 import { Spinner } from './Spinner'
+import { MonthlyQuotaLink } from './MonthlyQuotaLink'
 import { forecastRunsOut, useQuotaForecasts } from '../quota-forecast'
 
 function errorText(usage: AgentUsage): string {
@@ -242,7 +243,7 @@ export function UsageWindowRow({ window, now, display, showPace, forecast, advic
       <span
         className="usage-meter"
         aria-hidden="true"
-        title={elapsed === null ? undefined : t('UsageBar.usedAndElapsed', { used: Math.round(window.usedPercent), elapsed: Math.round(elapsed) })}
+        title={elapsed === null ? undefined : t('UsageBar.usedAndElapsed', { used: displayPercent(window, 'used'), elapsed: Math.round(elapsed) })}
       >
         <span style={{ width: `${shownPercent(window, display)}%` }} />
         {mark !== null && <span className="usage-meter-time" style={{ left: `${mark}%` }} />}
@@ -389,6 +390,7 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
           usage={usage}
         />
       ))}
+      <MonthlyQuotaLink usage={usage} />
       {usage.resetCredits && (usage.resetCredits.available > 0 || usage.resetCredits.blockedBy || spending) && (
         <ResetCreditList usage={usage} credits={usage.resetCredits} now={now} spending={spending} onSpend={onSpend} onChange={onSpendingChange} />
       )}

@@ -1,12 +1,14 @@
 import { fetchWithAgentProxy } from './agent-proxy'
 import type { AgentKind, ResetCreditOutcome, ResetCredits, UsageWindow } from '@antumi/protocol'
+import type { SubscriptionPageReading } from '@antumi/protocol/node'
 
 export type UsageReading =
   | { signedIn: false }
-  | { signedIn: true; windows: UsageWindow[]; plan: string | null; resetCredits?: ResetCredits | null }
+  | { signedIn: true; windows: UsageWindow[]; plan: string | null; resetCredits?: ResetCredits | null; subscriptionAccountMismatch?: true }
 
 // home: an account's own folder (AccountSupport); without one, the user's.
-export type UsageSource = (home?: string) => Promise<UsageReading>
+export type MonthlyQuotaPage = () => Promise<SubscriptionPageReading | null>
+export type UsageSource = (home?: string, monthlyPage?: MonthlyQuotaPage) => Promise<UsageReading>
 
 // Spends one usage reset, the one `creditId` names if given, under an id the service uses to spend
 // it at most once.

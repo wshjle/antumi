@@ -2,7 +2,7 @@ import type { UsageWindow } from '@antumi/protocol'
 import { z } from 'zod'
 import { agentCliAccess } from '../../agent-cli-access'
 import { findOnPath } from '../../environment-check'
-import { UsageFetchError, type UsageReading } from '../../usage-source'
+import { UsageFetchError, type MonthlyQuotaPage, type UsageReading } from '../../usage-source'
 import { withKimiApi } from './kimi-api'
 import { kimiVersion, kimiCompatible } from './kimi-cli'
 
@@ -32,13 +32,27 @@ export function kimiSubscription(raw: unknown): UsageReading {
   return { signedIn: true, windows, plan: null }
 }
 
-export async function readKimiSubscription(): Promise<UsageReading> {
+const Profile = z.object({ kind: z.literal('ok'), userInfo: z.object({ globalId: z.string().min(1) }) })
+
+export async function kimiSubscriptionWithPage(get: (route: 'oauth/usage' | 'oauth/userinfo') => Promise<unknown>, monthlyPage?: MonthlyQuotaPage): Promise<UsageReading> {
+  const reading = kimiSubscription(await get('oauth/usage'))
+  if (!monthlyPage || !reading.signedIn || reading.windows.some((window) => window.kind === 'monthly')) return reading
+  const page = await monthlyPage().catch(() => null)
+  if (!page) return reading
+  const profile = Profile.safeParse(await get('oauth/userinfo').catch(() => null))
+  if (!profile.success) return reading
+  if (profile.data.userInfo.globalId !== page.globalId) return { ...reading, subscriptionAccountMismatch: true }
+  reading.windows.push({ kind: 'monthly', model: null, windowMinutes: 43_200, usedPercent: page.usedPercent, resetsAt: page.resetsAt, source: 'subscription-page' })
+  return reading
+}
+
+export async function readKimiSubscription(_home?: string, monthlyPage?: MonthlyQuotaPage): Promise<UsageReading> {
   return agentCliAccess.use('kimi', async () => {
     const command = await findOnPath('kimi', process.env.PATH ?? '', process.platform)
     if (!command) return { signedIn: false }
     const version = await kimiVersion(command)
     if (!version) throw new UsageFetchError('request-failed', 'Could not read the Kimi Code version')
     if (!kimiCompatible(version)) return { signedIn: false }
-    return withKimiApi(command, async (get) => kimiSubscription(await get('oauth/usage')))
+    return withKimiApi(command, (get) => kimiSubscriptionWithPage(get, monthlyPage))
   })
 }

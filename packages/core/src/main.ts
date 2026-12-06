@@ -596,7 +596,7 @@ for (const kind of AGENT_KINDS) {
   if (source) usageSources[kind] = async (home) => {
     const account = accounts.homes().find((entry) => entry.agent === kind && entry.home === home)
     if (account) await accounts.refreshIdentity(kind, account.id)
-    return source(home)
+    return source(home, () => browser.readMonthlyQuotaPage())
   }
   if (adapter.useResetCredit) resetCreditUses[kind] = adapter.useResetCredit
   const check = adapter.signedIn
@@ -631,6 +631,7 @@ const analytics = new UsageAnalytics(paths.database, {
   changed: () => server?.broadcast('usage.analyticsChanged', {}), cursor: cursorHistoryReader()
 })
 usage.decorateWith((entry) => analytics.withRates(entry))
+browser.onSubscriptionReady((agent) => void usage.readAccount(agent, accounts.activeOf(agent)))
 // Each agent's quota as what runs on it next sees it: its active account's, or, every account
 // being spent, the one that lifts first, which it will move to then.
 const standingUsage = {

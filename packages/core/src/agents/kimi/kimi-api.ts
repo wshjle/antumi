@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { launchFile } from '@antumi/protocol/node'
 import { buildActiveAgentChildEnv, refreshActiveAgentProxy } from '../../agent-proxy'
 
-type Route = 'auth' | 'oauth/usage' | 'models' | 'config'
+type Route = 'auth' | 'oauth/usage' | 'oauth/userinfo' | 'models' | 'config'
 type KimiApi = (route: Route) => Promise<unknown>
 const Envelope = z.object({ code: z.literal(0), data: z.unknown() })
 

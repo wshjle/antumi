@@ -68,8 +68,13 @@ export function elapsedPercent(window: UsageWindow, now: number): number | null 
   return Math.min(100, Math.max(0, 100 - ((window.resetsAt - now) / (window.windowMinutes * 60_000)) * 100))
 }
 
+export function displayPercent(window: UsageWindow, display: Preferences['usageDisplay']): number {
+  const percent = shownPercent(window, display)
+  return window.source === 'subscription-page' ? Number(percent.toFixed(2)) : Math.round(percent)
+}
+
 export function percentText(window: UsageWindow, display: Preferences['usageDisplay']): string {
-  const value = Math.round(shownPercent(window, display))
+  const value = displayPercent(window, display)
   return display === 'remaining' ? t('usageFormat.remaining', { value: value }) : `${value}%`
 }
 

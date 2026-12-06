@@ -1,5 +1,7 @@
 import type { AgentDescriptor } from './agent-descriptor'
 
+export const KIMI_SUBSCRIPTION_URL = 'https://www.kimi.com/membership/subscription?tab=quota'
+
 // These are Kimi Code's native ACP modes. Plan is not a general read-only worker mode.
 export const kimi: AgentDescriptor = {
   translations: { en: {
@@ -41,5 +43,6 @@ export const kimi: AgentDescriptor = {
     outdated: { status: '需要 Kimi Code 2.3.2', hint: '，并使用 2.3.2 以上版本；不支持旧 Python 版 kimi-cli' }
   },
   independentSubscription: 'Kimi Code 订阅额度',
+  monthlyQuotaPage: { url: KIMI_SUBSCRIPTION_URL, connect: 'usage.openKimiSubscription' },
   usageWhere: '在 Kimi Code 控制台查看'
 }

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { app, net, session, shell, WebContentsView, type DownloadItem, type Event, type Session, type WebContents } from 'electron'
 import { chromium } from 'playwright-core'
 import { BROWSER_HOST_PROTOCOL_VERSION, writePrivateJson, type BrowserHostResult } from '@antumi/protocol/node'
-import { BROWSER_VIEWPORT, normalizeBrowserUrl, type BrowserNavigateTo, type BrowserStatus, type BrowserViewport } from '@antumi/protocol'
+import { BROWSER_VIEWPORT, KIMI_SUBSCRIPTION_URL, normalizeBrowserUrl, type BrowserNavigateTo, type BrowserStatus, type BrowserViewport } from '@antumi/protocol'
 import * as actions from './actions'
 import { HostError } from './host-error'
 import { HostGate } from './host-gate'
@@ -18,6 +18,7 @@ import { BrowserCapture } from './browser-capture'
 import { BrowserDownloads, type DownloadMirror } from './browser-downloads'
 import { UserInputs } from './user-input'
 import { pluginSessionRequest } from './plugin-session-request'
+import { KIMI_QUOTA_PARTITION, KimiQuotaPage } from './kimi-quota-page'
 
 // One session for every tab: cookies and logins outlive the app, apart from its own UI's.
 const PARTITION = 'persist:antumi-browser'
@@ -109,6 +110,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
   const captures = new Map<string, BrowserCapture>()
   const pluginPartitions = new Map<string, string>()
   const pluginRequests = new Map<string, Set<AbortController>>()
+  const kimiQuota = new KimiQuotaPage(path.join(path.dirname(hostFile), 'kimi-quota-page-enabled'))
   let server: HostServer | null = null
   let closing = false
 
@@ -300,6 +302,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
   const shutdown = async () => {
     if (closing) return
     closing = true
+    kimiQuota.close()
     for (const requests of pluginRequests.values()) for (const request of requests) request.abort()
     gate.cancelAll()
     tabSession.removeListener('will-download', onDownload)
@@ -310,6 +313,17 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
   }
 
   server = await startHostServer({
+    'kimiQuota.open': async () => {
+      const existing = registry.all().find((tab) => pluginPartitions.get(tab.id) === KIMI_QUOTA_PARTITION && tab.conversationId === null)
+      const tab = existing ?? await open(null, null, true, KIMI_QUOTA_PARTITION)
+      await kimiQuota.enable()
+      void tab.page.goto(KIMI_SUBSCRIPTION_URL, { waitUntil: 'domcontentloaded' }).then(async () => {
+        await tab.page.locator('.usage-section-title').filter({ hasText: /总使用量|total usage/i }).first().waitFor({ timeout: 120_000 })
+        if (new URL(tab.page.url()).origin === new URL(KIMI_SUBSCRIPTION_URL).origin) server?.emit({ event: 'subscriptionReady', agent: 'kimi' })
+      }).catch(() => {})
+      return { tabId: tab.id }
+    },
+    'kimiQuota.read': () => kimiQuota.read(),
     'plugin.session': async ({ key, site, request }) => {
       const partition = `persist:antumi-plugin-${key}`
       const current = session.fromPartition(partition)

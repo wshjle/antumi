@@ -1,9 +1,36 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { executionUsage, type AgentUsage } from '@antumi/protocol'
-import { kimiSubscription } from './kimi-usage'
+import { kimiSubscription, kimiSubscriptionWithPage } from './kimi-usage'
 import { kimiModels } from './kimi-models'
 
 describe('Kimi Code local API', () => {
+  const shortTerm = { kind: 'ok', quota: { usages: { limit5h: { usedRatio: 0.09 }, limit7d: { usedRatio: 0.12 } } } }
+  const page = { globalId: 'same-account', usedPercent: 26.87, resetsAt: null }
+  const get = async (route: string) => route === 'oauth/usage' ? shortTerm : { kind: 'ok', userInfo: { globalId: 'same-account' } }
+
+  it('adds the signed-in subscription page total alongside the two CLI windows', async () => {
+    expect(await kimiSubscriptionWithPage(get, async () => page)).toMatchObject({ windows: [
+      { kind: 'session' }, { kind: 'weekly' }, { kind: 'monthly', usedPercent: 26.87, source: 'subscription-page' }
+    ] })
+  })
+
+  it('keeps short-term quota available when the page is offline, signed out or belongs to another account', async () => {
+    const native = kimiSubscription(shortTerm)
+    expect(await kimiSubscriptionWithPage(get, async () => null)).toEqual(native)
+    expect(await kimiSubscriptionWithPage(get, async () => { throw new Error('offline') })).toEqual(native)
+    expect(await kimiSubscriptionWithPage(get, async () => ({ ...page, globalId: 'other-account' }))).toEqual({ ...native, subscriptionAccountMismatch: true })
+    expect(await kimiSubscriptionWithPage(async (route) => route === 'oauth/usage' ? shortTerm : {}, async () => page)).toEqual(native)
+  })
+
+  it('prefers the CLI monthly total even at zero and skips the page while signed out', async () => {
+    const fetchPage = vi.fn(async () => page)
+    const reported = { kind: 'ok', quota: { usages: { monthTotal: { usedRatio: 0 } } } }
+    expect(await kimiSubscriptionWithPage(async () => reported, fetchPage)).toEqual(kimiSubscription(reported))
+    const signedOut = { kind: 'error', message: 'No token for "kimi-code". Run /login to authenticate.' }
+    expect(await kimiSubscriptionWithPage(async () => signedOut, fetchPage)).toEqual({ signedIn: false })
+    expect(fetchPage).not.toHaveBeenCalled()
+  })
+
   it('reads only quota windows returned for the subscription, keeping monthly usage distinct from its breakdown', () => {
     const resetAt = '2026-12-24T10:00:00Z'
     const result = kimiSubscription({ kind: 'ok', quota: { usages: {

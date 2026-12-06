@@ -56,6 +56,8 @@ export function fakeBrowserHost() {
 
   const handlers: { [M in BrowserHostMethod]: (params: BrowserHostParams<M>) => Promise<BrowserHostResult<M>> | BrowserHostResult<M> } = {
     'plugin.session': () => ({ connected: false }),
+    'kimiQuota.open': () => ({ tabId: randomUUID() }),
+    'kimiQuota.read': () => null,
     status: () => ({ state: 'ready', running: true }),
     'tabs.list': () => ({ tabs: [...tabs.values()] }),
     'tabs.open': async ({ conversationId, url, viewport }) => {
